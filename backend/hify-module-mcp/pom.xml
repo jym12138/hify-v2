@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.hify</groupId>
+        <artifactId>hify</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>hify-module-mcp</artifactId>
+
+    <name>hify-module-mcp</name>
+    <description>MCP 客户端：接入外部 MCP 服务器，供工作流节点调用其工具（只支持远程 HTTP 传输）</description>
+
+    <dependencies>
+        <!-- 依赖 framework：复用 SsrfGuard 同级的 HTTP 基建、AesSecretCipher（认证头加密）、MyBatis-Plus（并传递 common）。
+             刻意不引官方 io.modelcontextprotocol.sdk —— 它会带入 reactor-core 与 jackson-annotations 的版本偏移，
+             而本模块只需要 initialize / notifications/initialized / tools/list / tools/call 四个 JSON-RPC 方法。 -->
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-framework</artifactId>
+        </dependency>
+
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- 测试：客户端用 JDK 自带 com.sun.net.httpserver.HttpServer 起桩服务器，零额外依赖 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

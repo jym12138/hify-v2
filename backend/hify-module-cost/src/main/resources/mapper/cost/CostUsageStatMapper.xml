@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hify.cost.mapper.CostUsageStatMapper">
+
+    <!--
+      聚合表的查询条件。刻意写死 deleted = 0：
+      原生 XML 不会被 MyBatis-Plus 自动追加逻辑删条件，而 idx_cost_usage_stat_date 是
+      WHERE deleted = 0 的部分索引，漏了这个谓词索引就用不上，逻辑删掉的行也会被算进统计。
+    -->
+    <sql id="statFilter">
+        WHERE deleted = 0
+          AND stat_date &gt;= #{startDate}
+          AND stat_date &lt;= #{endDate}
+        <if test="appId != null">AND app_id = #{appId}</if>
+        <if test="modelId != null">AND model_id = #{modelId}</if>
+    </sql>
+
+    <!--
+      批量 upsert（单条多值 INSERT）。为什么不是「先删后插」：
+      upsert 天然幂等 —— 窗口可以重叠、任务可以重跑、并发也不会撞唯一键回滚；
+      删后插则有写放大、有「已删未插」的空窗、两个重建撞一起时后一个直接失败。
+
+      DO UPDATE 里显式写 deleted = 0：uk_cost_usage_stat 没有 WHERE deleted = 0 谓词，
+      逻辑删掉的行会一直占着唯一键，这里顺手把它复活，让「误删后重算」能自愈。
+
+      自定义 XML 不走 MyBatis-Plus 的公共字段自动填充，id / create_time / update_time
+      由 CostStatAggregator 显式赋值；create_by / update_by 可空，直接留 NULL（省掉 ::bigint 转换）。
+    -->
+    <insert id="upsertBatch">
+        INSERT INTO cost_usage_stat
+            (id, stat_date, app_id, model_id, prompt_tokens, completion_tokens, total_tokens,
+             total_cost, call_count, create_time, update_time, deleted)
+        VALUES
+        <foreach collection="rows" item="r" separator=",">
+            (#{r.id}, #{r.statDate}, #{r.appId}, #{r.modelId}, #{r.promptTokens}, #{r.completionTokens},
+             #{r.totalTokens}, #{r.totalCost}, #{r.callCount}, #{r.createTime}, #{r.updateTime}, 0)
+        </foreach>
+        ON CONFLICT (stat_date, app_id, model_id) DO UPDATE SET
+            prompt_tokens     = EXCLUDED.prompt_tokens,
+            completion_tokens = EXCLUDED.completion_tokens,
+            total_tokens      = EXCLUDED.total_tokens,
+            total_cost        = EXCLUDED.total_cost,
+            call_count        = EXCLUDED.call_count,
+            update_time       = EXCLUDED.update_time,
+            deleted           = 0
+    </insert>
+
+    <!-- 聚合表已有数据的最后一天（表空返回 NULL），自愈窗口的起点据此推算 -->
+    <select id="selectMaxStatDate" resultType="java.time.LocalDate">
+        SELECT MAX(stat_date)
+        FROM cost_usage_stat
+        WHERE deleted = 0
+    </select>
+
+    <!--
+      每日趋势。call_count 是 integer，PG 的 sum(integer) 返回 bigint，正好对应 VO 的 Long。
+      ORDER BY 日期升序：趋势要按时间读。
+    -->
+    <select id="selectTrend" resultType="com.hify.cost.dto.response.CostTrendVO">
+        SELECT stat_date,
+               SUM(prompt_tokens)     AS prompt_tokens,
+               SUM(completion_tokens) AS completion_tokens,
+               SUM(total_tokens)      AS total_tokens,
+               SUM(total_cost)        AS total_cost,
+               SUM(call_count)        AS call_count
+        FROM cost_usage_stat
+        <include refid="statFilter"/>
+        GROUP BY stat_date
+        ORDER BY stat_date
+    </select>
+
+    <!--
+      按应用排行。不加 LIMIT：单空间内部工具，应用/模型数量本就有限，全量返回才能保证
+      「排行各行之和 = 总览」这条口径自洽（截断会让前端看到的合计对不上）。
+      排序补 app_id 兜底：成本相同的行顺序稳定，避免同一请求两次结果不一致。
+    -->
+    <select id="selectAppBreakdown" resultType="com.hify.cost.dto.response.CostAppStatVO">
+        SELECT app_id,
+               SUM(prompt_tokens)     AS prompt_tokens,
+               SUM(completion_tokens) AS completion_tokens,
+               SUM(total_tokens)      AS total_tokens,
+               SUM(total_cost)        AS total_cost,
+               SUM(call_count)        AS call_count
+        FROM cost_usage_stat
+        <include refid="statFilter"/>
+        GROUP BY app_id
+        ORDER BY SUM(total_cost) DESC, app_id
+    </select>
+
+    <select id="selectModelBreakdown" resultType="com.hify.cost.dto.response.CostModelStatVO">
+        SELECT model_id,
+               SUM(prompt_tokens)     AS prompt_tokens,
+               SUM(completion_tokens) AS completion_tokens,
+               SUM(total_tokens)      AS total_tokens,
+               SUM(total_cost)        AS total_cost,
+               SUM(call_count)        AS call_count
+        FROM cost_usage_stat
+        <include refid="statFilter"/>
+        GROUP BY model_id
+        ORDER BY SUM(total_cost) DESC, model_id
+    </select>
+
+</mapper>

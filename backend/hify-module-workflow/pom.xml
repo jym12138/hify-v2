@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.hify</groupId>
+        <artifactId>hify</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>hify-module-workflow</artifactId>
+
+    <name>hify-module-workflow</name>
+    <description>工作流编排引擎：DAG 执行引擎 + 节点（开始/结束、LLM、知识检索、条件分支、变量聚合、HTTP、代码执行、MCP 工具）</description>
+
+    <dependencies>
+        <!-- 组合模块：依赖 llm（LLM 节点）+ knowledge（知识检索节点）+ mcp（MCP 工具节点）。
+             变量求值用 SpEL，由 Spring 内置，零额外依赖 -->
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-llm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-knowledge</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-mcp</artifactId>
+        </dependency>
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+</project>

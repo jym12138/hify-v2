@@ -1,0 +1,387 @@
+/* ==========================================================================
+   Hify Design Tokens — 设计系统唯一真源
+   三层架构：Primitive（原始值）→ Semantic（语义别名）→ Component（组件）
+   风格：浅底科技感 / 蓝紫主色 + 青·薄荷绿辅色 / 深色侧边栏（参考 Linear、Supabase）
+   使用约定：组件与业务代码一律引用 Semantic / Component 层，不要直接用 Primitive。
+   ========================================================================== */
+
+:root {
+  /* ========================================================================
+     1. PRIMITIVES — 原始值
+     ======================================================================== */
+
+  /* ---- 1.1 品牌色阶：蓝紫 Violet（主色，hue 246） ---- */
+  --color-violet-50:  #F4F4FF;
+  --color-violet-100: #E9E8FF;
+  --color-violet-200: #D6D3FE;
+  --color-violet-300: #B4B1FB;
+  --color-violet-400: #8E8AF7;
+  --color-violet-500: #6D68F3;
+  --color-violet-600: #574FF0; /* 主操作锚点，白字对比度 ≈ 5.5:1 */
+  --color-violet-700: #453BE3;
+  --color-violet-800: #382FBD;
+  --color-violet-900: #302A99;
+  --color-violet-950: #1E1A61;
+
+  /* ---- 1.2 辅色色阶：青·薄荷绿 Mint（数据 / 状态指示，hue 166） ---- */
+  --color-mint-50:  #EFFCF8;
+  --color-mint-100: #D8F7EE;
+  --color-mint-200: #B4EFDE;
+  --color-mint-300: #84E2C9;
+  --color-mint-400: #4CD0AE;
+  --color-mint-500: #1FBD98; /* 装饰性强调 / 图表 / 高亮 */
+  --color-mint-600: #0FA085; /* 状态色锚点 */
+  --color-mint-700: #0D806C; /* 实底成功按钮（白字对比度 ≈ 4.9:1） */
+  --color-mint-800: #0E6658;
+  --color-mint-900: #0E544A;
+  --color-mint-950: #042F29;
+
+  /* ---- 1.3 中性色阶：冷灰 Neutral（背景 / 文字，带极轻微蓝紫倾向） ---- */
+  --color-neutral-0:   #FFFFFF;
+  --color-neutral-50:  #F8F9FC; /* 页面底色 */
+  --color-neutral-100: #F0F2F8;
+  --color-neutral-200: #E5E8F0;
+  --color-neutral-300: #D0D5E3;
+  --color-neutral-400: #9DA3B8; /* 禁用 / 占位 */
+  --color-neutral-500: #6E7488; /* 次要文字 */
+  --color-neutral-600: #4D5268; /* 次级文字 */
+  --color-neutral-700: #3A3E52;
+  --color-neutral-800: #272A3B;
+  --color-neutral-900: #191C29; /* 主文字 */
+  --color-neutral-950: #0E101B;
+
+  /* ---- 1.4 状态色阶（Info=青 / Warning=琥珀 / Danger=玫红，Success 复用 Mint） ---- */
+  --color-cyan-100:  #E0F2FE;
+  --color-cyan-500:  #0EA5E9;
+  --color-cyan-600:  #0284C7;
+  --color-cyan-700:  #0369A1;
+
+  --color-amber-100: #FEF3C7;
+  --color-amber-400: #FBBF24;
+  --color-amber-500: #F59E0B;
+  --color-amber-600: #D97706;
+  --color-amber-700: #B45309;
+
+  --color-rose-100:  #FFE4E6;
+  --color-rose-400:  #FB7185;
+  --color-rose-500:  #F43F5E;
+  --color-rose-600:  #E11D48;
+  --color-rose-700:  #BE123C;
+
+  /* ---- 1.5 关键色的 HSL 通道（用于 hsl(var(--hsl-x) / alpha) 透明叠加） ---- */
+  --hsl-primary:       246 84% 62%;   /* violet-600 */
+  --hsl-primary-hover: 246 78% 56%;   /* violet-700 */
+  --hsl-accent:        166 83% 34%;   /* mint-600 */
+  --hsl-success:       166 80% 28%;   /* mint-700 */
+  --hsl-neutral-900:   230 20% 13%;   /* 阴影基色 */
+  --hsl-neutral-950:   230 30% 8%;
+
+  /* ---- 1.6 圆角 ---- */
+  --radius-xs:   4px;
+  --radius-sm:   6px;   /* 输入框 / 表格单元格 / 小按钮 */
+  --radius-md:   8px;   /* 按钮 / 标签 */
+  --radius-lg:   10px;  /* 卡片 / 弹层 */
+  --radius-xl:   14px;  /* 对话框 / 面板 */
+  --radius-2xl:  20px;  /* 大面板 / 对话容器 */
+  --radius-full: 9999px;
+
+  /* ---- 1.7 阴影（低透明 + 轻微冷色，科技感的克制层级） ---- */
+  --shadow-xs:    0 1px 2px rgb(25 28 41 / 0.04);
+  --shadow-sm:    0 1px 3px rgb(25 28 41 / 0.06), 0 1px 2px rgb(25 28 41 / 0.04);
+  --shadow-md:    0 4px 12px -2px rgb(25 28 41 / 0.08), 0 2px 4px -2px rgb(25 28 41 / 0.04);
+  --shadow-lg:    0 12px 24px -6px rgb(25 28 41 / 0.12), 0 4px 8px -4px rgb(25 28 41 / 0.06);
+  --shadow-xl:    0 24px 48px -12px rgb(25 28 41 / 0.18);
+  /* 品牌光晕：焦点环 / 悬停高亮 */
+  --shadow-ring:        0 0 0 3px hsl(var(--hsl-primary) / 0.22);
+  --shadow-glow-primary: 0 0 0 1px hsl(var(--hsl-primary) / 0.14), 0 4px 16px -4px hsl(var(--hsl-primary) / 0.35);
+  --shadow-glow-accent:  0 0 0 1px hsl(var(--hsl-accent) / 0.14), 0 4px 16px -4px hsl(var(--hsl-accent) / 0.35);
+
+  /* ---- 1.8 动效：时长 ---- */
+  --duration-fast:   100ms;
+  --duration-normal: 200ms;
+  --duration-slow:   300ms;
+  --duration-slower: 500ms;
+
+  /* ---- 1.9 动效：缓动曲线 ---- */
+  --ease-out:     cubic-bezier(0.16, 1, 0.3, 1);   /* 快出减速，Linear 式干脆 */
+  --ease-in-out:  cubic-bezier(0.4, 0, 0.2, 1);    /* 对称过渡 */
+  --ease-spring:  cubic-bezier(0.34, 1.56, 0.64, 1); /* 弹层 / 弹跳 */
+
+  /* ---- 1.10 间距（4px 基准） ---- */
+  --space-0:   0;
+  --space-px:  1px;
+  --space-0-5: 0.125rem; /* 2px */
+  --space-1:   0.25rem;  /* 4px */
+  --space-1-5: 0.375rem; /* 6px */
+  --space-2:   0.5rem;   /* 8px */
+  --space-2-5: 0.625rem; /* 10px */
+  --space-3:   0.75rem;  /* 12px */
+  --space-3-5: 0.875rem; /* 14px */
+  --space-4:   1rem;     /* 16px */
+  --space-5:   1.25rem;  /* 20px */
+  --space-6:   1.5rem;   /* 24px */
+  --space-7:   1.75rem;  /* 28px */
+  --space-8:   2rem;     /* 32px */
+  --space-10:  2.5rem;   /* 40px */
+  --space-12:  3rem;     /* 48px */
+  --space-16:  4rem;     /* 64px */
+
+  /* ---- 1.11 字体 ---- */
+  --font-sans:
+    'Inter', 'Helvetica Neue', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei',
+    system-ui, -apple-system, sans-serif;
+  --font-mono:
+    'JetBrains Mono', 'SF Mono', 'Consolas', 'Menlo', monospace; /* 代码 / API Key / 数字 */
+
+  --font-size-xs:   0.75rem;  /* 12px */
+  --font-size-sm:   0.8125rem; /* 13px */
+  --font-size-base: 0.875rem; /* 14px —— 管理后台正文基准 */
+  --font-size-lg:   1rem;     /* 16px */
+  --font-size-xl:   1.125rem; /* 18px */
+  --font-size-2xl:  1.25rem;  /* 20px */
+  --font-size-3xl:  1.5rem;   /* 24px */
+  --font-size-4xl:  1.875rem; /* 30px */
+
+  --font-weight-normal:   400;
+  --font-weight-medium:   500;
+  --font-weight-semibold: 600;
+  --font-weight-bold:     700;
+
+  --leading-none:    1;
+  --leading-tight:   1.25;
+  --leading-normal:  1.5;
+  --leading-relaxed: 1.625;
+
+  --tracking-tight: -0.02em;
+  --tracking-normal: 0;
+  --tracking-wide:   0.02em;
+
+  /* ---- 1.12 层级 ---- */
+  --z-dropdown: 1000;
+  --z-sticky:   1100;
+  --z-modal:    1200;
+  --z-popover:  1300;
+  --z-tooltip:  1400;
+
+  /* ========================================================================
+     2. SEMANTIC — 语义别名（主题切换只改这一层）
+     ======================================================================== */
+
+  /* ---- 2.1 背景 / 前景 ---- */
+  --color-background:       var(--color-neutral-50);
+  --color-foreground:       var(--color-neutral-900);
+  --color-surface:          var(--color-neutral-0); /* 卡片 / 弹层 */
+  --color-surface-foreground: var(--color-neutral-900);
+  --color-overlay:          var(--color-neutral-0); /* 下拉 / 浮层 */
+  --color-overlay-foreground: var(--color-neutral-900);
+  --color-bg-dark:          #0F1118; /* 近黑深色底（非纯黑，极轻微冷蓝倾向），侧边栏等深色表面 */
+  --color-bg-secondary:     #F0F2F8; /* 内容区浅灰底，衬托上面的白色卡片 */
+
+  /* ---- 2.2 文字色阶 ---- */
+  --color-text-1: var(--color-neutral-900); /* 标题 / 主文字 */
+  --color-text-2: var(--color-neutral-600); /* 次级文字 */
+  --color-text-3: var(--color-neutral-500); /* 辅助 / 说明 */
+  --color-text-4: var(--color-neutral-400); /* 占位 / 禁用 */
+  --color-text-inverse: var(--color-neutral-0); /* 深色底上的文字 */
+
+  /* ---- 2.3 主色（蓝紫） ---- */
+  --color-primary:            var(--color-violet-600);
+  --color-primary-hover:      var(--color-violet-700);
+  --color-primary-active:     var(--color-violet-800);
+  --color-primary-foreground: var(--color-neutral-0);
+  --color-primary-subtle:     var(--color-violet-50);  /* 浅底强调（选中行 / 角标底） */
+  --color-primary-subtle-foreground: var(--color-violet-700);
+  --color-primary-border:     var(--color-violet-200);
+
+  /* ---- 2.4 辅色（青·薄荷绿，数据 / 状态） ---- */
+  --color-accent:            var(--color-mint-500);
+  --color-accent-hover:      var(--color-mint-600);
+  --color-accent-foreground: var(--color-neutral-0);
+  --color-accent-subtle:     var(--color-mint-50);
+  --color-accent-subtle-foreground: var(--color-mint-700);
+
+  /* ---- 2.5 中性 / 边框 ---- */
+  --color-muted:           var(--color-neutral-100);
+  --color-muted-foreground: var(--color-neutral-500);
+  --color-border:          var(--color-neutral-200);
+  --color-border-strong:   var(--color-neutral-300);
+  --color-input:           var(--color-neutral-200);
+  --color-ring:            var(--color-violet-500);
+
+  /* ---- 2.6 状态语义（Success 复用 Mint） ---- */
+  --color-success:            var(--color-mint-600);
+  --color-success-foreground: var(--color-neutral-0);
+  --color-success-subtle:     var(--color-mint-50);
+  --color-success-subtle-foreground: var(--color-mint-700);
+
+  --color-info:               var(--color-cyan-600);
+  --color-info-foreground:    var(--color-neutral-0);
+  --color-info-subtle:        var(--color-cyan-100);
+  --color-info-subtle-foreground: var(--color-cyan-700);
+
+  --color-warning:            var(--color-amber-600);
+  --color-warning-foreground: var(--color-neutral-0);
+  --color-warning-subtle:     var(--color-amber-100);
+  --color-warning-subtle-foreground: var(--color-amber-700);
+
+  --color-danger:             var(--color-rose-600);
+  --color-danger-foreground:  var(--color-neutral-0);
+  --color-danger-subtle:      var(--color-rose-100);
+  --color-danger-subtle-foreground: var(--color-rose-700);
+
+  /* ---- 2.7 交互状态 ---- */
+  --ring-width:     3px;
+  --opacity-disabled: 0.5;
+
+  /* ---- 2.8 动效快捷方式 ---- */
+  --transition-colors: background-color var(--duration-normal) var(--ease-out),
+                        border-color var(--duration-normal) var(--ease-out),
+                        color var(--duration-normal) var(--ease-out),
+                        fill var(--duration-normal) var(--ease-out),
+                        stroke var(--duration-normal) var(--ease-out);
+  --transition-opacity:   opacity var(--duration-normal) var(--ease-out);
+  --transition-transform: transform var(--duration-normal) var(--ease-out);
+  --transition-shadow:    box-shadow var(--duration-normal) var(--ease-out);
+  --transition-all:       all var(--duration-normal) var(--ease-out);
+
+  /* ---- 2.9 间距与布局语义 ---- */
+  --spacing-page: var(--space-6);  /* 24px 页面边距 */
+  --spacing-card: var(--space-5);  /* 20px 卡片内边距 */
+  --spacing-gap:  var(--space-4);  /* 16px 元素间距 */
+  --topbar-height: 56px;           /* 顶栏高度 */
+
+  /* ========================================================================
+     3. COMPONENT — 组件 token（引用 Semantic 层）
+     ======================================================================== */
+
+  /* ---- 3.1 按钮 ---- */
+  --button-height:    32px;
+  --button-height-sm: 24px;
+  --button-height-lg: 40px;
+  --button-radius:    var(--radius-md);
+  --button-padding-x: var(--space-4);
+  /* 主操作按钮：蓝紫渐变 */
+  --button-primary-gradient:        linear-gradient(135deg, var(--color-violet-500) 0%, var(--color-violet-700) 100%);
+  --button-primary-gradient-hover:  linear-gradient(135deg, var(--color-violet-400) 0%, var(--color-violet-600) 100%);
+  --button-primary-gradient-active: linear-gradient(135deg, var(--color-violet-600) 0%, var(--color-violet-800) 100%);
+  --button-primary-bg:        var(--color-primary);
+  --button-primary-bg-hover:  var(--color-primary-hover);
+  --button-primary-bg-active: var(--color-primary-active);
+  --button-primary-fg:        var(--color-primary-foreground);
+  --button-secondary-bg:        var(--color-neutral-100);
+  --button-secondary-bg-hover:  var(--color-neutral-200);
+  --button-secondary-fg:        var(--color-text-1);
+  --button-secondary-border:    var(--color-border);
+  --button-danger-bg:        var(--color-danger);
+  --button-danger-bg-hover:  var(--color-rose-700);
+  --button-danger-fg:        var(--color-danger-foreground);
+  --button-focus-ring:       var(--shadow-ring);
+  --button-disabled-opacity: var(--opacity-disabled);
+
+  /* ---- 3.2 输入框 / 表单 ---- */
+  --input-height:      32px;
+  --input-height-lg:   40px;
+  --input-radius:      var(--radius-sm);
+  --input-bg:          var(--color-surface);
+  --input-bg-disabled: var(--color-neutral-100);
+  --input-border:         var(--color-border);
+  --input-border-hover:   var(--color-border-strong);
+  --input-border-focus:   var(--color-primary);
+  --input-focus-ring:     var(--shadow-ring);
+  --input-placeholder:    var(--color-text-4);
+  --input-fg:             var(--color-text-1);
+
+  /* ---- 3.3 卡片 ---- */
+  --card-bg:          var(--color-surface);
+  --card-border:      var(--color-border);
+  --card-radius:      var(--radius-lg);
+  --card-shadow:      var(--shadow-sm);
+  --card-shadow-hover: var(--shadow-md);
+  --card-padding:     var(--space-5);
+  --card-header-fg:   var(--color-text-1);
+
+  /* ---- 3.4 表格（管理后台核心） ---- */
+  --table-header-bg:       var(--color-neutral-50);
+  --table-header-fg:       var(--color-text-2);
+  --table-row-hover-bg:    var(--color-neutral-50);
+  --table-row-selected-bg: var(--color-primary-subtle);
+  --table-border:          var(--color-border);
+  --table-stripe-bg:       var(--color-neutral-50);
+  --table-cell-padding-y:  var(--space-3);
+  --table-cell-padding-x:  var(--space-4);
+
+  /* ---- 3.5 标签 / 状态点 ---- */
+  --tag-radius: var(--radius-full);
+  --tag-default-bg: var(--color-neutral-100);
+  --tag-default-fg: var(--color-text-2);
+  --tag-primary-bg: var(--color-primary-subtle);
+  --tag-primary-fg: var(--color-primary-subtle-foreground);
+  --tag-success-bg: var(--color-success-subtle);
+  --tag-success-fg: var(--color-success-subtle-foreground);
+  --tag-warning-bg: var(--color-warning-subtle);
+  --tag-warning-fg: var(--color-warning-subtle-foreground);
+  --tag-danger-bg:  var(--color-danger-subtle);
+  --tag-danger-fg:  var(--color-danger-subtle-foreground);
+  --tag-info-bg:    var(--color-info-subtle);
+  --tag-info-fg:    var(--color-info-subtle-foreground);
+  --status-dot-size: 8px;
+
+  /* ---- 3.6 侧边栏（深色，科技感） ---- */
+  --sidebar-width:            220px;
+  --sidebar-width-collapsed:  64px;
+  --sidebar-bg:               var(--color-bg-dark);
+  --sidebar-fg:               rgba(255 255 255 / 0.88); /* 菜单默认白色文字 */
+  --sidebar-fg-muted:         rgba(255 255 255 / 0.45); /* 副文字 / 版本号 */
+  --sidebar-item-hover-bg:    rgba(255 255 255 / 0.10); /* hover 微亮 */
+  --sidebar-item-active-bg:   rgba(255 255 255 / 0.10); /* 选中微亮 */
+  --sidebar-item-active-fg:   #FFFFFF;
+  --sidebar-item-radius:      var(--radius-md);
+  --sidebar-accent:           var(--color-primary); /* 选中左侧 3px 主色竖线 */
+  --sidebar-border:           rgba(255 255 255 / 0.06);
+  --sidebar-logo-fg:          #FFFFFF;
+
+  /* ---- 3.7 对话页（气泡） ---- */
+  --chat-bg:              var(--color-background);
+  --chat-user-bubble-bg:  var(--color-primary);
+  --chat-user-bubble-fg:  var(--color-primary-foreground);
+  --chat-ai-bubble-bg:    var(--color-surface);
+  --chat-ai-bubble-fg:    var(--color-text-1);
+  --chat-ai-bubble-border: var(--color-border);
+  --chat-bubble-radius:   var(--radius-lg);
+  --chat-input-radius:    var(--radius-md);
+
+  /* ---- 3.8 滚动条 ---- */
+  --scrollbar-size:       8px;
+  --scrollbar-thumb:      var(--color-neutral-300);
+  --scrollbar-thumb-hover: var(--color-neutral-400);
+  --scrollbar-track:      transparent;
+}
+
+/* ==========================================================================
+   4. DARK MODE — 全站深色（可选，侧边栏本身已恒深色，此处为内容区深色预留）
+   通过 <html class="dark"> 或 document.documentElement.classList.toggle('dark') 切换
+   ========================================================================== */
+.dark {
+  --color-background:       var(--color-neutral-950);
+  --color-foreground:       var(--color-neutral-100);
+  --color-surface:          var(--color-neutral-900);
+  --color-surface-foreground: var(--color-neutral-100);
+  --color-overlay:          var(--color-neutral-800);
+  --color-overlay-foreground: var(--color-neutral-100);
+
+  --color-text-1: var(--color-neutral-100);
+  --color-text-2: var(--color-neutral-300);
+  --color-text-3: var(--color-neutral-400);
+  --color-text-4: var(--color-neutral-500);
+
+  --color-muted:            var(--color-neutral-800);
+  --color-muted-foreground: var(--color-neutral-400);
+  --color-border:           var(--color-neutral-800);
+  --color-border-strong:    var(--color-neutral-700);
+  --color-input:            var(--color-neutral-700);
+
+  --color-primary-subtle:        hsl(var(--hsl-primary) / 0.16);
+  --color-primary-subtle-foreground: var(--color-violet-300);
+  --color-accent-subtle:         hsl(var(--hsl-accent) / 0.16);
+  --color-accent-subtle-foreground: var(--color-mint-300);
+}

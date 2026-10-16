@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.hify</groupId>
+        <artifactId>hify</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>hify-module-system</artifactId>
+
+    <name>hify-module-system</name>
+    <description>系统管理：登录、用户/角色、应用管理（对话型）、API Key</description>
+
+    <dependencies>
+        <!-- 基础设施（Web/Redis/MyBatis-Plus/sa-token 经此传递） -->
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-framework</artifactId>
+        </dependency>
+        <!-- 密码加密（BCrypt，sys_user.password 哈希；版本由 Spring Boot BOM 托管） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+        </dependency>
+        <!-- 应用绑定模型校验：允许 system → llm 单向（CLAUDE.md「system 与 llm 不双向」约定），llm 不得反向依赖 system -->
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-llm</artifactId>
+        </dependency>
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+</project>

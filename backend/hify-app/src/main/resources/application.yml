@@ -1,0 +1,151 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: hify
+
+  # 本地真实连接信息放 application-local.yml（已 gitignore，模板见 application-local.yml.example）；
+  # 生产用 SPRING_PROFILES_ACTIVE=prod + 环境变量覆盖
+  profiles:
+    active: ${SPRING_PROFILES_ACTIVE:local}
+
+  # ============ PostgreSQL + pgvector（pgvector 为数据库扩展，驱动仍是官方 JDBC） ============
+  datasource:
+    driver-class-name: org.postgresql.Driver
+    # stringtype=unspecified：PG 驱动将字符串参数按 unknown 发送，使 jsonb 列（如 sys_app.kb_ids）可被 MyBatis-Plus JacksonTypeHandler 正常写入
+    # 连接信息一律走环境变量，仓库内不留真实主机/密码
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:hify}?stringtype=unspecified
+    username: ${DB_USERNAME:postgres}
+    password: ${DB_PASSWORD:}     # 无默认值，本地开发在 application-local.yml 里配
+    hikari:
+      maximum-pool-size: 10      # 10-20 人小应用，连接池无需过大
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  # ============ Redis（会话、对话历史、SSE 状态、限流） ============
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}     # 无密码时留空；本地开发在 application-local.yml 里配
+      database: ${REDIS_DATABASE:6}
+      timeout: 3s
+      # 注：Lettuce 默认共享连接，无需显式连接池；如需 pool 需额外引入 commons-pool2
+
+  # ============ 文件上传（知识库文档；与 hify.knowledge.max-file-size 保持一致） ============
+  servlet:
+    multipart:
+      max-file-size: 20MB
+      max-request-size: 25MB
+
+  # ============ Flyway（数据库结构版本化迁移，建表/索引一律走 SQL 脚本） ============
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    # 全新库保持 false；若接入已存在且非空的库，设 true 以 V1 为基线跳过已有表
+    baseline-on-migrate: false
+
+# ============ MyBatis-Plus ============
+# 分页插件与公共字段自动填充在 MybatisPlusConfig（Java 配置）中；逻辑删除 / 主键策略等在此统一配置
+mybatis-plus:
+  mapper-locations: classpath*:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+    log-impl: org.apache.ibatis.logging.slf4j.Slf4jImpl   # SQL 走 SLF4J/Logback，与业务日志同一套
+  global-config:
+    banner: false
+    db-config:
+      id-type: assign_id          # 雪花主键（实体未显式指定时兜底）
+      logic-delete-field: deleted
+      logic-delete-value: 1       # 已删
+      logic-not-delete-value: 0   # 未删
+
+# ============ 敏感字段加密（Provider api_key 等需还原后使用的密文，AES-256-GCM） ============
+hify:
+  crypto:
+    # 生产必须用环境变量覆盖；非 32 字节时自动 SHA-256 派生；更换密钥须同步重录已加密字段
+    secret: ${HIFY_CRYPTO_SECRET:hify-default-secret-change-me!}
+
+  # ============ 对话（prompt 历史裁剪 + RAG 上下文） ============
+  chat:
+    # 整段 prompt（system + 历史 + 当前输入）的 token 预算；超出即从最旧历史开始裁掉（粗估，见 TokenEstimator）
+    prompt-token-budget: ${HIFY_CHAT_PROMPT_TOKEN_BUDGET:4000}
+    # RAG 资料段的 token 预算（引用指令 + 检索块正文）；超出按相似度降序砍块，至少保留 1 块。
+    # 资料段已占用的额度会从历史预算里扣掉，避免「资料 + 历史」双双超限（见 RagContextBuilder）
+    rag-token-budget: ${HIFY_CHAT_RAG_TOKEN_BUDGET:1500}
+
+  # ============ 文件存储（首版本地磁盘，映射 volume；不上 MinIO） ============
+  storage:
+    local:
+      root: ${HIFY_STORAGE_ROOT:./data/files}
+
+  # ============ 知识库 RAG ============
+  knowledge:
+    # 单文件大小上限（须与 spring.servlet.multipart.max-file-size 一致）
+    max-file-size: ${HIFY_KB_MAX_FILE_SIZE:20MB}
+    # 向量化批量条数：火山方舟 embeddings 单请求 input 上限 10（超限报 400 InvalidParameter），
+    # 故默认取 10；若上游返回 400，EmbeddingServiceImpl 会自动二分拆批，一般无需按供应商改这里
+    embedding-batch-size: ${HIFY_KB_EMBED_BATCH:10}
+    # 单批向量化失败重试次数（指数退避 500ms/1s/2s）；429 限流另走自适应退避，不占这里的次数
+    embedding-max-retries: ${HIFY_KB_EMBED_RETRIES:3}
+    # 向量维度，必须与 kb_segment.embedding vector(N) 一致；不符时报 4015
+    # 当前 2048 = doubao-embedding-vision（V7 迁移已把列改成 vector(2048)）
+    embedding-dimension: ${HIFY_KB_EMBED_DIMENSION:2048}
+
+  # ============ 工作流执行引擎 ============
+  workflow:
+    # 同时运行中的实例上限；超出时 POST /run 返回 5011。
+    # 同时也是「CallerRunsPolicy 把整张图内联到 Tomcat 线程」的兜底闸门
+    max-concurrent-instances: ${HIFY_WF_MAX_INSTANCES:20}
+    # HTTP 节点的出网限制（SSRF 防护，见 SsrfGuard）
+    http:
+      # 域名白名单，逗号分隔；留空 = 不启用（仍会拦截内网/环回地址）
+      allowed-hosts: ${HIFY_WF_HTTP_ALLOWED_HOSTS:}
+      # 响应体上限（字节），超出即判节点失败，避免大响应把内存与下游 prompt 撑爆
+      max-response-bytes: ${HIFY_WF_HTTP_MAX_RESPONSE:1048576}
+      connect-timeout-ms: ${HIFY_WF_HTTP_CONNECT_TIMEOUT:10000}
+      read-timeout-ms: ${HIFY_WF_HTTP_READ_TIMEOUT:30000}
+    # 节点重试：只重试「明确可重试」的瞬时故障（连接失败 / 限流 / 5xx），确定性错误一次就报错。
+    # 可按节点覆盖：properties.config.retry = {maxAttempts, backoffMs}
+    retry:
+      # 总尝试次数（含首次）。1 = 不重试
+      max-attempts: ${HIFY_WF_RETRY_MAX_ATTEMPTS:3}
+      # 首次重试前的等待毫秒，之后按 2 倍递增
+      backoff-ms: ${HIFY_WF_RETRY_BACKOFF_MS:500}
+      # 单次等待上限。退避是 sleep，占着线程池的线程（池是 core4/max8/CallerRunsPolicy，
+      # 最坏情况下节点被内联到协调器线程上跑），所以必须封顶，把最坏占用压在秒级
+      max-backoff-ms: ${HIFY_WF_RETRY_MAX_BACKOFF_MS:4000}
+
+  # ============ MCP 客户端（接入外部 MCP 服务器，供工作流 MCP 工具节点调用） ============
+  mcp:
+    # 连接超时：握手阶段用得上，MCP 服务器多在内网，10s 足够
+    connect-timeout-ms: ${HIFY_MCP_CONNECT_TIMEOUT:10000}
+    # 读取超时：给得比普通 HTTP 节点宽，工具调用（查库、跑脚本）本身就慢
+    read-timeout-ms: ${HIFY_MCP_READ_TIMEOUT:60000}
+    # 响应体上限（字节）。MCP 结果会拼进下游 LLM 的 prompt，不封顶等于让服务器决定我们的内存占用
+    max-response-bytes: ${HIFY_MCP_MAX_RESPONSE:1048576}
+    # 本地会话缓存时长（秒）。服务器提前销毁会话时靠 404 重建兜底，这个 TTL 只是少走一轮 404
+    session-ttl-seconds: ${HIFY_MCP_SESSION_TTL:1800}
+
+# ============ sa-token 鉴权 ============
+# 会话已持久化到 Redis（sa-token-redis-jackson 自动装配 SaTokenDao，复用上方 spring.data.redis 连接）
+sa-token:
+  token-name: satoken             # 前端在请求头携带该 token（header: satoken: xxx）
+  timeout: 604800                 # 登录有效期 7 天（秒）
+  active-timeout: -1              # -1 表示不限制活跃超时
+  is-concurrent: true             # 允许同账号多端登录
+  is-share: false                 # 每次登录签发独立 token（互不挤下线）
+  token-style: uuid               # token 样式：uuid / simple-uuid / random-32 等
+  is-log: false                   # 不打印 sa-token 操作日志
+  is-read-header: true            # 从请求头读取 token
+  is-read-cookie: false           # 不从 cookie 读取
+
+# ============ Actuator 监控 ============
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

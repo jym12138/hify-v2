@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.hify</groupId>
+        <artifactId>hify</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>hify-module-chat</artifactId>
+
+    <name>hify-module-chat</name>
+    <description>对话：会话管理、对话历史（Redis）、RAG 编排（检索→拼 prompt→流式）、引用溯源</description>
+
+    <dependencies>
+        <!-- 组合模块：依赖 llm（流式调用）+ system（应用配置：提示词/模型）+ knowledge（RAG 检索）
+             + workflow（工作流型应用：触发运行并跟随节点进度）。workflow 不依赖 chat，故无环。 -->
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-llm</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-system</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-knowledge</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.hify</groupId>
+            <artifactId>hify-module-workflow</artifactId>
+        </dependency>
+        <!-- Lombok -->
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+            <optional>true</optional>
+        </dependency>
+    </dependencies>
+</project>

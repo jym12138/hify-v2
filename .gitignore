@@ -1,0 +1,82 @@
+# ==========================================================
+# hify-v2 根级 .gitignore
+# 只忽略「构建产物 / 依赖 / IDE / 运行时数据」，源码与文档一律入库
+# ==========================================================
+
+# ---------- IDE / 编辑器 ----------
+.idea/
+*.iml
+*.ipr
+*.iws
+# .vscode 用 /* 排除内容而非整个目录，否则下方的再包含不生效
+.vscode/*
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# ---------- AI 工具本地配置 ----------
+.claude/
+.cursor/
+.aider*
+
+# ---------- Java / Maven ----------
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+# Maven Wrapper 本身要入库（放在 *.jar 之后，否则会被重新忽略）
+!.mvn/wrapper/maven-wrapper.jar
+!.mvn/wrapper/maven-wrapper.properties
+replay_pid*
+dependency-reduced-pom.xml
+
+# ---------- 前端 Node / Vite ----------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+pnpm-lock.yaml.bak
+
+# ---------- 日志 ----------
+logs/
+*.log
+*.log.gz
+*.log.*
+
+# ---------- 运行时数据（文件存储 / 上传的文档） ----------
+# 匹配根目录 data/ 与 backend/data/（git 无法对被排除目录内的文件做再包含）
+data/
+
+# ---------- 本地环境变量（模板 .env.development/.env.production 仍入库） ----------
+*.local
+.env.local
+.env.*.local
+
+# ---------- 本地配置（含真实数据库/Redis 密码，只提交 .example 模板） ----------
+application-local.yml
+application-local.yaml
+!application-local.yml.example
+
+# ---------- 临时文件 ----------
+*.tmp
+*.bak
+*.orig
+*.rej
+*.pid
+tmp/
+
+# ---------- 操作系统 ----------
+.DS_Store
+Thumbs.db
+desktop.ini

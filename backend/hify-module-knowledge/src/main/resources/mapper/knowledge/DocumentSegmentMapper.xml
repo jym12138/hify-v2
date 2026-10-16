@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hify.knowledge.mapper.DocumentSegmentMapper">
+
+    <!--
+      批量插入（含向量）：向量列无 Java 类型，用文本参数 + ::vector 显式转换。
+      注意：自定义 XML 不走 MyBatis-Plus 的主键分配与公共字段自动填充，
+      id / createTime / updateTime 由 service 显式赋值；createBy 可能为 null（异步线程无登录态），
+      显式 ::bigint 转换避免 PG 无法推断参数类型。
+    -->
+    <insert id="insertBatchWithEmbedding">
+        INSERT INTO kb_segment
+            (id, kb_id, document_id, chunk_index, content, title_path, token_count, char_offset,
+             embedding, create_by, create_time, update_by, update_time, deleted)
+        VALUES
+        <foreach collection="list" item="s" separator=",">
+            (#{s.id}, #{s.kbId}, #{s.documentId}, #{s.chunkIndex}, #{s.content}, #{s.titlePath},
+             #{s.tokenCount}, #{s.charOffset}, #{s.embeddingVector}::vector,
+             #{s.createBy}::bigint, #{s.createTime}, #{s.updateBy}::bigint, #{s.updateTime}, 0)
+        </foreach>
+    </insert>
+
+    <!-- 物理删除（重解析幂等清理；刻意绕过 @TableLogic，分段是派生数据无需审计） -->
+    <delete id="physicalDeleteByDocumentId">
+        DELETE FROM kb_segment WHERE document_id = #{documentId}
+    </delete>
+
+    <delete id="physicalDeleteByKbId">
+        DELETE FROM kb_segment WHERE kb_id = #{kbId}
+    </delete>
+
+    <!--
+      向量检索：余弦距离 <=> 升序等价于相似度降序，相似度 = 1 - 距离。
+      要点：
+      1) 显式 deleted = 0 —— HNSW 索引是 WHERE deleted = 0 的部分索引，且原生 SQL 不会被自动追加逻辑删条件；
+      2) 不 JOIN kb_document（文档名在 Java 侧回填），保持计划简单、LIMIT 可下推、HNSW 可命中；
+      3) 只取需要的列，不 SELECT *；
+      4) **统一走 halfvec(2048) 表达式**：vector 类型的 HNSW 索引上限 2000 维，当前 2048 维只能建
+         (embedding::halfvec(2048)) 表达式索引（见 V7 迁移），ORDER BY 必须写成同一表达式才能命中索引；
+         即使索引缺失（迁移降级），该表达式也只是退化为精确顺序扫描，结果依然正确。
+    -->
+    <select id="selectByVector" resultType="com.hify.knowledge.domain.DocumentSegment">
+        SELECT id, kb_id, document_id, chunk_index, content, title_path, token_count, char_offset,
+               (1 - (embedding::halfvec(2048) &lt;=&gt; #{vector}::halfvec(2048))) AS score
+        FROM kb_segment
+        WHERE deleted = 0
+          AND embedding IS NOT NULL
+          AND kb_id IN
+        <foreach collection="kbIds" item="kbId" open="(" separator="," close=")">#{kbId}</foreach>
+        ORDER BY embedding::halfvec(2048) &lt;=&gt; #{vector}::halfvec(2048)
+        LIMIT #{limit}
+    </select>
+
+</mapper>

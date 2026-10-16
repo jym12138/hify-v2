@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hify.cost.mapper.CostCallLogMapper">
+
+    <!--
+      明细查询的公共条件。时间范围是半开区间，且**必填**（service 已校验，此处不做 if 兜底）：
+      db-standards §3.2.5 规定日志查询禁止不带时间范围，漏了就退化成全表扫描。
+      用范围而不是 DATE(create_time) = ?，否则 idx_llm_call_log_create_time 失效（§2.6）。
+    -->
+    <sql id="callLogFilter">
+        create_time &gt;= #{startTime}
+        AND create_time &lt; #{endTime}
+        <if test="appId != null">AND app_id = #{appId}</if>
+        <if test="modelId != null">AND model_id = #{modelId}</if>
+        <if test="status != null and status != ''">AND status = #{status}</if>
+    </sql>
+
+    <!--
+      按「日期 + 应用 + 模型」归并 llm_call_log。
+      要点：
+      1) 不带 deleted 条件 —— llm_call_log 是只增日志表，压根没有 deleted 列（db-standards §3.2.1）；
+      2) ::date 只出现在 SELECT / GROUP BY，不碰索引；
+      3) COALESCE(app_id, 0) / COALESCE(model_id, 0)：工作流与后台调用没有 app_id，
+         折成哨兵值 0 才能进唯一键（uk_cost_usage_stat 的列都是 NOT NULL）；
+      4) 失败调用也计入 call_count（token 与成本为 0），这是有意的计费口径，不去重。
+    -->
+    <select id="aggregateByDateAppModel" resultType="com.hify.cost.domain.CostUsageStat">
+        SELECT create_time::date            AS stat_date,
+               COALESCE(app_id, 0)          AS app_id,
+               COALESCE(model_id, 0)        AS model_id,
+               SUM(prompt_tokens)           AS prompt_tokens,
+               SUM(completion_tokens)       AS completion_tokens,
+               SUM(total_tokens)            AS total_tokens,
+               COALESCE(SUM(total_cost), 0) AS total_cost,
+               COUNT(*)                     AS call_count
+        FROM llm_call_log
+        WHERE create_time &gt;= #{from}
+          AND create_time &lt; #{to}
+        GROUP BY create_time::date, COALESCE(app_id, 0), COALESCE(model_id, 0)
+    </select>
+
+    <!-- 源表最早调用日期（表空返回 NULL → LocalDate null），用于首次全量回填定位起点 -->
+    <select id="selectEarliestDate" resultType="java.time.LocalDate">
+        SELECT MIN(create_time)::date
+        FROM llm_call_log
+    </select>
+
+    <!--
+      明细分页。显式列白名单（不 SELECT *）：provider_id / 单价快照这些列列表用不上，不带出来
+      （db-standards §4.1）。error_msg 是 text，但失败原因要在页面上看，所以保留。
+      LIMIT/OFFSET 与 COUNT 由分页插件按 IPage 入参自动追加。
+    -->
+    <select id="selectCallLogPage" resultType="com.hify.cost.dto.response.CostCallLogVO">
+        SELECT id,
+               app_id,
+               model_id,
+               model_name,
+               prompt_tokens,
+               completion_tokens,
+               total_tokens,
+               total_cost,
+               status,
+               error_msg,
+               latency_ms,
+               trace_id,
+               create_time
+        FROM llm_call_log
+        WHERE <include refid="callLogFilter"/>
+        ORDER BY create_time DESC, id DESC
+    </select>
+
+</mapper>

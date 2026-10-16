@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.hify.chat.mapper.ChatMessageReferenceMapper">
+
+    <!--
+      批量插入引用快照（一次回答的命中块，通常 5 条以内）。
+      注意：自定义 XML 不走 MyBatis-Plus 的主键分配与公共字段自动填充，
+      id / createTime 由 service 显式赋值（同 kb_segment 批量插入的约定）。
+      可空列显式 ::bigint 转换，避免 PG 无法推断参数类型（表无逻辑删除列，不写 deleted）。
+    -->
+    <insert id="insertBatch">
+        INSERT INTO chat_message_reference
+            (id, message_id, ref_index, segment_id, kb_id, document_id, document_name,
+             title_path, chunk_index, score, chunk_content_snapshot, create_time)
+        VALUES
+        <foreach collection="list" item="r" separator=",">
+            (#{r.id}, #{r.messageId}, #{r.refIndex}, #{r.segmentId},
+             #{r.kbId}::bigint, #{r.documentId}::bigint, #{r.documentName},
+             #{r.titlePath}, #{r.chunkIndex}, #{r.score}, #{r.chunkContentSnapshot}, #{r.createTime})
+        </foreach>
+    </insert>
+
+</mapper>
