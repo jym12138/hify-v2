@@ -1,67 +1,73 @@
 <template>
-  <el-popover
-    ref="popoverRef"
-    trigger="click"
-    placement="bottom-end"
-    :width="300"
-    :disabled="!hasUpstream"
-  >
-    <template #reference>
-      <el-button link type="primary" size="small" class="picker-trigger" :disabled="!hasUpstream">
+  <Popover v-model:open="open">
+    <PopoverTrigger as-child>
+      <Button
+        type="button"
+        variant="link"
+        size="sm"
+        class="h-auto shrink-0 p-0"
+        :disabled="!hasUpstream"
+      >
         变量
-      </el-button>
-    </template>
+      </Button>
+    </PopoverTrigger>
 
-    <div class="var-picker">
-      <div v-if="!hasUpstream" class="var-empty">没有上游节点可引用</div>
+    <PopoverContent align="end" class="w-[300px] p-3">
+      <div class="var-picker">
+        <div v-if="!hasUpstream" class="var-empty">没有上游节点可引用</div>
 
-      <template v-else>
-        <div class="var-section-title">上游节点</div>
-        <div v-for="node in upstreamNodes" :key="node.id" class="var-node">
-          <div class="var-node-head">
-            <span class="var-dot" :style="{ background: metaOf(node.type).color }" />
-            <span class="var-node-id">{{ node.id }}</span>
-            <span class="var-node-label">{{ metaOf(node.type).label }}</span>
+        <template v-else>
+          <div class="var-section-title">上游节点</div>
+          <div v-for="node in upstreamNodes" :key="node.id" class="var-node">
+            <div class="var-node-head">
+              <span class="var-dot" :style="{ background: metaOf(node.type).color }" />
+              <span class="var-node-id">{{ node.id }}</span>
+              <span class="var-node-label">{{ metaOf(node.type).label }}</span>
+            </div>
+            <div v-if="metaOf(node.type).outputFields.length" class="var-fields">
+              <Badge
+                v-for="field in metaOf(node.type).outputFields"
+                :key="field"
+                variant="outline"
+                class="var-field"
+                @click="pickOutput(node.id, field)"
+              >
+                {{ field }}
+              </Badge>
+            </div>
+            <div v-else class="var-node-tip">
+              {{ noFieldTip(node.type) }}
+            </div>
           </div>
-          <div v-if="metaOf(node.type).outputFields.length" class="var-fields">
-            <el-tag
-              v-for="field in metaOf(node.type).outputFields"
-              :key="field"
-              size="small"
-              class="var-field"
-              @click="pickOutput(node.id, field)"
-            >
-              {{ field }}
-            </el-tag>
-          </div>
-          <div v-else class="var-node-tip">
-            {{ noFieldTip(node.type) }}
-          </div>
+        </template>
+
+        <div class="var-section-title">运行入参</div>
+        <div class="var-input-row">
+          <Input
+            v-model="inputKey"
+            placeholder="键名，如 question"
+            class="h-7 flex-1"
+            @keyup.enter="pickInput"
+          />
+          <Button type="button" variant="outline" size="sm" @click="pickInput">插入</Button>
         </div>
-      </template>
-
-      <div class="var-section-title">运行入参</div>
-      <div class="var-input-row">
-        <el-input
-          v-model="inputKey"
-          size="small"
-          placeholder="键名，如 question"
-          @keyup.enter="pickInput"
-        />
-        <el-button size="small" @click="pickInput">插入</el-button>
+        <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
+        <div v-pre class="var-node-tip">
+          入参是自由 JSON、没有固定结构，所以只给前缀：填键名插入
+          <code>{{inputs.question}}</code>，留空插入 <code>{{inputs.}}</code> 后自己补键名。
+        </div>
       </div>
-      <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
-      <div v-pre class="var-node-tip">
-        入参是自由 JSON、没有固定结构，所以只给前缀：填键名插入
-        <code>{{inputs.question}}</code>，留空插入 <code>{{inputs.}}</code> 后自己补键名。
-      </div>
-    </div>
-  </el-popover>
+    </PopoverContent>
+  </Popover>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import type { WorkflowNodeType } from '@/api/workflow'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { NODE_TYPE_META } from '../nodeMeta'
 
 /**
@@ -84,7 +90,7 @@ const emit = defineEmits<{
   insert: [text: string]
 }>()
 
-const popoverRef = ref<{ hide: () => void } | null>(null)
+const open = ref(false)
 const inputKey = ref('')
 
 const hasUpstream = computed(() => props.upstreamNodes.length > 0)
@@ -101,22 +107,18 @@ function noFieldTip(type: WorkflowNodeType): string {
 
 function pickOutput(nodeId: string, field: string) {
   emit('insert', `{{outputs['${nodeId}'].${field}}}`)
-  popoverRef.value?.hide()
+  open.value = false
 }
 
 function pickInput() {
   const key = inputKey.value.trim()
-  emit('insert', key ? `{{inputs.${key}}}` : '{{inputs.}}')
+  emit('insert', key ? `{{inputs.${key}}}` : `{{inputs.}}`)
   inputKey.value = ''
-  popoverRef.value?.hide()
+  open.value = false
 }
 </script>
 
 <style scoped>
-.picker-trigger {
-  flex-shrink: 0;
-}
-
 .var-picker {
   max-height: 320px;
   overflow-y: auto;
@@ -124,19 +126,19 @@ function pickInput() {
 
 .var-empty {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .var-section-title {
   margin: 4px 0;
   font-size: 12px;
   font-weight: var(--font-weight-semibold);
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .var-node {
   padding: 6px 0;
-  border-top: 1px solid var(--el-border-color-lighter);
+  border-top: 1px solid var(--color-border);
 }
 
 .var-node-head {
@@ -154,11 +156,11 @@ function pickInput() {
 
 .var-node-id {
   font-weight: var(--font-weight-semibold);
-  color: var(--el-text-color-primary);
+  color: var(--color-text-1);
 }
 
 .var-node-label {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .var-fields {
@@ -172,16 +174,22 @@ function pickInput() {
   cursor: pointer;
 }
 
+.var-field:hover {
+  border-color: var(--color-border-strong);
+  background: var(--color-bg-secondary);
+}
+
 .var-node-tip {
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .var-node-tip code {
   padding: 0 3px;
-  background: var(--el-fill-color-light);
+  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  background: var(--color-bg-secondary);
   border-radius: 3px;
 }
 

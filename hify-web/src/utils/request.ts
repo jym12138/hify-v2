@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance } from 'axios'
-import { ElMessage } from 'element-plus'
+import { notifyError } from '@/utils/notify'
 import type { Result } from '@/types'
 
 const TOKEN_KEY = 'hify_token'
@@ -36,12 +36,12 @@ service.interceptors.response.use(
       }
       return Promise.reject(new Error(res.message || '未登录或登录已失效'))
     }
-    ElMessage.error(res.message || '请求失败')
+    notifyError(res.message || '请求失败')
     return Promise.reject(new Error(res.message || '请求失败'))
   },
   (error) => {
     const msg = error?.response?.data?.message || error.message || '网络错误'
-    ElMessage.error(msg)
+    notifyError(msg)
     return Promise.reject(error)
   },
 )

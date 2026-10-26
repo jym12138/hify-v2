@@ -36,7 +36,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   start: {
     label: '开始',
     description: '工作流入口，定义运行时需要传入的变量',
-    color: '#67c23a',
+    color: '#0FA085',
     idPrefix: 'start',
     outputFields: [],
     defaultConfig: () => ({}),
@@ -44,7 +44,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   end: {
     label: '结束',
     description: '工作流出口，决定最终返回给调用方的结果',
-    color: '#909399',
+    color: '#8A8D96',
     idPrefix: 'end',
     outputFields: [],
     defaultConfig: () => ({}),
@@ -52,7 +52,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   llm: {
     label: 'LLM',
     description: '调用大模型，可引用上游节点的变量',
-    color: '#409eff',
+    color: '#574FF0',
     idPrefix: 'llm',
     outputFields: ['text', 'finishReason', 'usage'],
     defaultConfig: () => ({ modelId: '', prompt: '' }),
@@ -60,7 +60,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   knowledge_retrieval: {
     label: '知识检索',
     description: '在知识库中检索相关分段，作为下游 LLM 的上下文',
-    color: '#13c2c2',
+    color: '#0E7A8A',
     idPrefix: 'kb',
     outputFields: ['text', 'sources'],
     defaultConfig: () => ({ kbIds: [], query: '', topK: 5, threshold: 0.5 }),
@@ -68,7 +68,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   branch: {
     label: '条件分支',
     description: '按条件表达式把流程拆成多条分支',
-    color: '#e6a23c',
+    color: '#D97706',
     idPrefix: 'branch',
     outputFields: ['caseIndex', 'caseName'],
     defaultConfig: () => ({
@@ -81,7 +81,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   aggregate: {
     label: '变量聚合',
     description: '把多个上游节点的输出拼成一段文本',
-    color: '#9254de',
+    color: '#7A5AA8',
     idPrefix: 'agg',
     outputFields: ['text'],
     defaultConfig: () => ({ template: '' }),
@@ -89,7 +89,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   http: {
     label: 'HTTP 请求',
     description: '调用外部接口并把响应交给下游节点',
-    color: '#2f54eb',
+    color: '#3A6EA8',
     idPrefix: 'http',
     outputFields: ['status', 'body'],
     defaultConfig: () => ({ method: 'GET', url: '', headers: {}, body: '' }),
@@ -97,7 +97,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   code: {
     label: '代码执行',
     description: '写一段表达式做数据加工（MVP 仅支持 SpEL，不执行任意代码）',
-    color: '#606266',
+    color: '#5C5F6B',
     idPrefix: 'code',
     outputFields: ['text'],
     defaultConfig: () => ({ expression: '' }),
@@ -105,7 +105,7 @@ export const NODE_TYPE_META: Record<WorkflowNodeType, WorkflowNodeMeta> = {
   mcp: {
     label: 'MCP 工具',
     description: '调用已接入的 MCP 服务器上的工具',
-    color: '#eb2f96',
+    color: '#B2425E',
     idPrefix: 'mcp',
     // 与 McpNodeHandler.execute 的 output 一一对应
     outputFields: ['text', 'structured', 'isError'],

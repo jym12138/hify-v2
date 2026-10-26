@@ -32,7 +32,11 @@ const routes: RouteRecordRaw[] = [
     path: '/app',
     name: 'AppList',
     component: () => import('@/views/app/index.vue'),
-    meta: { title: '应用管理', icon: 'Grid', description: '创建和管理对话型应用，配置模型与提示词。' },
+    meta: {
+      title: '应用管理',
+      icon: 'Grid',
+      description: '创建与管理对话型、工作流型应用，配置模型、知识库与提示词。',
+    },
   },
 
   // 对话

@@ -43,11 +43,42 @@ pre,
   background: var(--scrollbar-track);
 }
 
-/* 内容卡片：白底 + 轻阴影 + 圆角，浮于浅灰内容区之上（全局工具类） */
+/* 内容卡片：白底 + 1px 边框 + 一档极轻阴影（Tailwind Plus 面板观感） */
 .card {
   background-color: var(--card-bg);
   border: 1px solid var(--card-border);
   border-radius: var(--card-radius);
   box-shadow: var(--card-shadow);
   padding: var(--spacing-card);
+}
+
+/* 页面级面板：表格 / 列表型页面的主容器，不带内边距（工具栏与表格自己撑开） */
+.panel {
+  background-color: var(--card-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  overflow: hidden;
+}
+
+/* 面板内的筛选工具栏：与表格之间用 1px 分隔 */
+.toolbar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
+}
+
+/* 面板小节标题 */
+.panel-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 14px var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-1);
 }

@@ -106,12 +106,6 @@ export const CALL_STATUS_LABEL: Record<CostCallStatus, string> = {
   TIMEOUT: '超时',
 }
 
-export const CALL_STATUS_TAG: Record<CostCallStatus, 'success' | 'danger' | 'warning'> = {
-  SUCCESS: 'success',
-  FAILED: 'danger',
-  TIMEOUT: 'warning',
-}
-
 /** 看板：总览 + 每日趋势 + 按应用/模型排行 */
 export function getCostDashboard(params: CostDashboardQuery): Promise<CostDashboard> {
   return get<CostDashboard>('/v1/cost/dashboard', params)

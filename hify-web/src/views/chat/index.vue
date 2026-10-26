@@ -3,23 +3,19 @@
     <!-- 左侧：应用选择 + 会话列表 -->
     <aside class="chat-sidebar card">
       <div class="sidebar-head">
-        <el-select
-          v-model="currentAppId"
-          placeholder="选择应用"
-          class="app-select"
-          @change="onAppChange"
-        >
-          <el-option v-for="a in apps" :key="a.id" :value="a.id" :label="a.name">
-            <span>{{ a.name }}</span>
-            <el-tag
-              v-if="a.appType === 'WORKFLOW'"
-              size="small"
-              type="warning"
-              class="option-tag"
-            >工作流</el-tag>
-          </el-option>
-        </el-select>
-        <el-button type="primary" :disabled="!currentAppId" @click="onNewConversation">新会话</el-button>
+        <Select v-model="currentAppId" @update:model-value="onAppChange">
+          <!-- Select 根是无渲染的 Provider，宽度类必须挂在 Trigger 上；min-w-0 才能让长应用名截断 -->
+          <SelectTrigger class="min-w-0 flex-1">
+            <SelectValue placeholder="选择应用" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem v-for="a in apps" :key="a.id" :value="a.id">
+              <span class="truncate">{{ a.name }}</span>
+              <Badge v-if="a.appType === 'WORKFLOW'" variant="warning">工作流</Badge>
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Button :disabled="!currentAppId" @click="onNewConversation">新会话</Button>
       </div>
       <div v-if="!apps.length" class="sidebar-empty">
         暂无启用的应用，请先到「应用管理」创建
@@ -33,12 +29,14 @@
           @click="onSelectConversation(c)"
         >
           <span class="conv-title" :title="c.title">{{ c.title }}</span>
-          <el-button
-            link
-            type="danger"
+          <button
+            type="button"
             class="conv-delete"
+            aria-label="删除会话"
             @click.stop="onDeleteConversation(c)"
-          >删</el-button>
+          >
+            <Trash2 class="size-3.5" />
+          </button>
         </div>
         <div v-if="!conversations.length" class="sidebar-empty">暂无会话，发送消息自动创建</div>
       </div>
@@ -72,9 +70,9 @@
                   <span class="step-dot" :class="step.status.toLowerCase()"></span>
                   <span class="step-label">{{ nodeLabel(step.nodeType) }}</span>
                   <code class="step-id">{{ step.nodeId }}</code>
-                  <el-tag size="small" :type="NODE_EXEC_STATUS_TAG[step.status as WorkflowNodeExecStatus]">
+                  <Badge :variant="execStatusVariant(step.status)">
                     {{ NODE_EXEC_STATUS_LABEL[step.status as WorkflowNodeExecStatus] }}
-                  </el-tag>
+                  </Badge>
                   <span v-if="step.errorMsg" class="step-error" :title="step.errorMsg">
                     {{ step.errorMsg }}
                   </span>
@@ -82,14 +80,10 @@
               </div>
 
               <!-- RAG 降级提示：绑了知识库但检索失败，本轮回答无知识库依据 -->
-              <el-alert
-                v-if="m.degraded"
-                :title="m.degraded"
-                type="warning"
-                show-icon
-                :closable="false"
-                class="rag-degraded"
-              />
+              <Alert v-if="m.degraded" class="rag-degraded">
+                <TriangleAlert class="size-4" />
+                <AlertTitle>{{ m.degraded }}</AlertTitle>
+              </Alert>
 
               <!-- RAG 引用列表（正文角标 [n] 与 refIndex 一一对应） -->
               <div v-if="m.references?.length" class="msg-refs">
@@ -109,78 +103,110 @@
               </div>
 
               <!-- token 数走 ToStringSerializer 后是字符串，'0' 在 JS 里是真值，必须数值比较 -->
-              <div
-                v-if="m.role === 'assistant' && Number(m.promptTokens) > 0"
-                class="msg-meta"
-              >
+              <div v-if="m.role === 'assistant' && Number(m.promptTokens) > 0" class="msg-meta">
                 {{ m.promptTokens }} 提示 + {{ m.completionTokens }} 补全 tokens
               </div>
 
               <!-- 工作流型应用的回答：跳转运行明细（节点入参/出参在那里看） -->
               <div v-if="m.role === 'assistant' && m.wfInstanceId" class="msg-meta">
-                <el-button link type="primary" size="small" @click="openRunDetail(m.wfInstanceId!)">
+                <Button variant="link" size="sm" class="h-auto p-0" @click="openRunDetail(m.wfInstanceId!)">
                   运行详情
-                </el-button>
+                </Button>
               </div>
             </div>
           </div>
-          <el-alert
-            v-if="streamError"
-            :title="streamError"
-            type="error"
-            show-icon
-            :closable="false"
-            class="stream-error"
-          />
+          <Alert v-if="streamError" variant="destructive" class="stream-error">
+            <CircleAlert class="size-4" />
+            <AlertTitle>{{ streamError }}</AlertTitle>
+          </Alert>
         </div>
 
         <div class="input-area">
-          <el-input
+          <Textarea
             v-model="input"
-            type="textarea"
-            :rows="3"
-            resize="none"
+            class="input-textarea"
             :placeholder="inputPlaceholder"
             :disabled="streaming"
             @keydown.enter.exact.prevent="onSend"
           />
           <div class="input-actions">
             <span v-if="streaming" class="streaming-hint">正在生成…</span>
-            <el-button v-if="streaming" @click="onStop">停止</el-button>
-            <el-button type="primary" :disabled="streaming || !input.trim()" @click="onSend">
-              发送
-            </el-button>
+            <Button v-if="streaming" variant="outline" @click="onStop">停止</Button>
+            <Button :disabled="streaming || !input.trim()" @click="onSend">发送</Button>
           </div>
         </div>
       </template>
     </section>
 
     <!-- 运行详情：复用工作流画布的运行明细面板（自带订阅与刷新，零后端改动） -->
-    <el-drawer v-model="runDetailVisible" title="运行详情" size="720px" destroy-on-close>
-      <RunDetailPanel v-if="runDetailInstanceId" :instance-id="runDetailInstanceId" />
-    </el-drawer>
+    <Sheet v-model:open="runDetailVisible">
+      <SheetContent
+        side="right"
+        class="flex flex-col gap-0 p-0 data-[side=right]:w-[min(720px,100vw)] data-[side=right]:sm:max-w-[720px]"
+      >
+        <SheetHeader class="shrink-0 border-b px-6 py-4">
+          <SheetTitle>运行详情</SheetTitle>
+          <SheetDescription class="sr-only">运行详情</SheetDescription>
+        </SheetHeader>
+        <div class="run-detail-body">
+          <RunDetailPanel v-if="runDetailInstanceId" :instance-id="runDetailInstanceId" />
+        </div>
+      </SheetContent>
+    </Sheet>
 
     <!-- 引用详情：正文角标与引用条共用同一弹窗 -->
-    <el-dialog v-model="refDialogVisible" :title="refDialogTitle" width="640px">
-      <template v-if="activeRef">
-        <div class="ref-detail-head">
-          <strong>{{ activeRef.documentName }}</strong>
-          <span v-if="activeRef.titlePath" class="ref-detail-path">{{ activeRef.titlePath }}</span>
-          <el-tag v-if="activeRef.score != null" size="small" type="info">
-            相似度 {{ activeRef.score.toFixed(3) }}
-          </el-tag>
-        </div>
-        <pre v-if="activeRef.content" class="ref-detail-content">{{ activeRef.content }}</pre>
-        <!-- 流式阶段 reference 事件不带正文（避免拖大首帧）；回答落库后重载消息即可查看 -->
-        <div v-else class="ref-detail-empty">引用原文将在本轮回答结束后可查看</div>
-      </template>
-    </el-dialog>
+    <Dialog v-model:open="refDialogVisible">
+      <DialogContent class="max-w-[calc(100vw-2rem)] sm:max-w-[640px]">
+        <DialogHeader>
+          <DialogTitle>{{ refDialogTitle }}</DialogTitle>
+          <DialogDescription class="sr-only">引用详情</DialogDescription>
+        </DialogHeader>
+        <template v-if="activeRef">
+          <div class="ref-detail-head">
+            <strong>{{ activeRef.documentName }}</strong>
+            <span v-if="activeRef.titlePath" class="ref-detail-path">{{ activeRef.titlePath }}</span>
+            <Badge v-if="activeRef.score != null" variant="secondary">
+              相似度 {{ activeRef.score.toFixed(3) }}
+            </Badge>
+          </div>
+          <pre v-if="activeRef.content" class="ref-detail-content">{{ activeRef.content }}</pre>
+          <!-- 流式阶段 reference 事件不带正文（避免拖大首帧）；回答落库后重载消息即可查看 -->
+          <div v-else class="ref-detail-empty">引用原文将在本轮回答结束后可查看</div>
+        </template>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
+import { CircleAlert, Trash2, TriangleAlert } from '@lucide/vue'
 import MarkdownContent from '@/components/MarkdownContent.vue'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
 import { useConfirm } from '@/composables/useConfirm'
 import { notifySuccess } from '@/utils/notify'
 import { getAppPage, type App } from '@/api/system/app'
@@ -199,7 +225,6 @@ import RunDetailPanel from '@/views/workflow/components/RunDetailPanel.vue'
 import { NODE_TYPE_META } from '@/views/workflow/nodeMeta'
 import {
   NODE_EXEC_STATUS_LABEL,
-  NODE_EXEC_STATUS_TAG,
   type WorkflowNodeExecStatus,
 } from '@/api/workflow'
 
@@ -253,6 +278,18 @@ const inputPlaceholder = computed(() =>
 
 function nodeLabel(nodeType: string): string {
   return NODE_TYPE_META[nodeType as keyof typeof NODE_TYPE_META]?.label ?? nodeType
+}
+
+/** el-tag 的语义色 → Badge 变体 */
+function execStatusVariant(status: string): 'warning' | 'success' | 'destructive' | 'secondary' {
+  const map: Record<string, 'warning' | 'success' | 'destructive' | 'secondary'> = {
+    RUNNING: 'warning',
+    SUCCESS: 'success',
+    FAILED: 'destructive',
+    SKIPPED: 'secondary',
+    CANCELLED: 'secondary',
+  }
+  return map[status] ?? 'secondary'
 }
 
 function openRunDetail(instanceId: string) {
@@ -520,11 +557,6 @@ function onStop() {
   margin-bottom: var(--space-3);
 }
 
-.app-select {
-  flex: 1;
-  min-width: 0;
-}
-
 .conv-list {
   flex: 1;
   overflow-y: auto;
@@ -537,20 +569,21 @@ function onStop() {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-2);
   padding: 8px 10px;
   border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
-  color: var(--el-text-color-regular);
+  color: var(--color-text-2);
 }
 
 .conv-item:hover {
-  background: var(--el-fill-color-light);
+  background: var(--color-bg-secondary);
 }
 
 .conv-item.active {
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary);
 }
 
 .conv-title {
@@ -564,6 +597,17 @@ function onStop() {
 .conv-delete {
   visibility: hidden;
   flex-shrink: 0;
+  display: inline-flex;
+  padding: 2px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-danger);
+  cursor: pointer;
+}
+
+.conv-delete:hover {
+  background: var(--color-danger-subtle);
 }
 
 .conv-item:hover .conv-delete {
@@ -572,7 +616,7 @@ function onStop() {
 
 .sidebar-empty,
 .main-placeholder {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 13px;
   text-align: center;
   padding: var(--space-4) var(--space-2);
@@ -589,14 +633,18 @@ function onStop() {
 .msg-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: 28px 32px 20px;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: 22px;
 }
 
+/* 阅读列收窄到约 48 个中文字符，回答不是越宽越好 */
 .msg-row {
   display: flex;
+  width: 100%;
+  max-width: 630px;
+  margin: 0 auto;
 }
 
 .msg-row.user {
@@ -604,24 +652,28 @@ function onStop() {
 }
 
 .msg-bubble {
-  max-width: 72%;
-  padding: 10px 14px;
-  border-radius: 10px;
-  background: var(--el-fill-color-light);
+  max-width: 100%;
   font-size: 14px;
-  line-height: 1.6;
+  line-height: 1.75;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
-.msg-row.user .msg-bubble {
-  background: var(--el-color-primary);
-  color: #fff;
+/* 助手消息不做气泡：正文直接落在纸白底上，长回答更好读 */
+.msg-row.assistant .msg-bubble {
+  width: 100%;
+  padding: 0;
+  background: transparent;
 }
 
-/* 助手消息含 markdown（表格/代码块），给更宽的展示空间 */
-.msg-row.assistant .msg-bubble {
-  max-width: 85%;
+/* 用户消息用一块暖灰底标出提问，不铺整片主色 */
+.msg-row.user .msg-bubble {
+  max-width: 78%;
+  padding: 10px 14px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--color-violet-50);
+  box-shadow: inset 0 0 0 1px var(--color-violet-100);
+  color: var(--color-text-1);
 }
 
 .msg-content {
@@ -633,7 +685,7 @@ function onStop() {
 }
 
 .connecting-hint {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 13px;
 }
 
@@ -646,11 +698,11 @@ function onStop() {
 .msg-meta {
   margin-top: 6px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .msg-row.user .msg-meta {
-  color: rgba(255, 255, 255, 0.8);
+  color: var(--color-text-3);
 }
 
 .stream-error {
@@ -658,11 +710,23 @@ function onStop() {
 }
 
 .input-area {
-  border-top: 1px solid var(--el-border-color-light);
-  padding: var(--space-3);
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-surface) 70%, var(--color-background));
+  padding: 12px 32px 16px;
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.input-area > * {
+  width: 100%;
+  max-width: 630px;
+}
+
+.input-textarea {
+  min-height: 72px;
+  background: var(--color-surface);
 }
 
 .input-actions {
@@ -674,28 +738,44 @@ function onStop() {
 
 .streaming-hint {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   margin-right: auto;
+}
+
+.run-detail-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) 24px 24px;
 }
 
 /* ============ RAG 引用 ============ */
 .rag-degraded {
   margin-top: var(--space-2);
+  background: var(--color-warning-subtle);
+  color: var(--color-warning-subtle-foreground);
 }
 
+.rag-degraded :deep([data-slot='alert-title']) {
+  color: var(--color-warning-subtle-foreground);
+}
+
+/* 引用条：一条细横线，下面是可点的等宽小条，不做胶囊堆 */
 .msg-refs {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
-  border-top: 1px dashed var(--el-border-color-lighter);
+  gap: 4px 14px;
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-neutral-100);
 }
 
 .refs-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--color-text-3);
 }
 
 .ref-chip {
@@ -703,33 +783,23 @@ function onStop() {
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  padding: 2px 8px 2px 3px;
-  border: 1px solid var(--el-border-color-light);
-  border-radius: 999px;
-  background: var(--el-fill-color-blank);
-  font-size: 12px;
-  color: var(--el-text-color-regular);
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
 }
 
 .ref-chip:hover {
-  border-color: var(--el-color-primary-light-5);
-  background: var(--el-color-primary-light-9);
+  color: var(--color-primary);
 }
 
 .ref-index {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--el-color-primary-light-8);
-  color: var(--el-color-primary);
+  color: var(--color-primary);
   font-size: 11px;
-  font-weight: var(--font-weight-semibold);
+  font-weight: 600;
 }
 
 .ref-name {
@@ -744,7 +814,7 @@ function onStop() {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: 140px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .ref-detail-head {
@@ -756,7 +826,7 @@ function onStop() {
 }
 
 .ref-detail-path {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 13px;
 }
 
@@ -774,11 +844,6 @@ function onStop() {
   overflow-y: auto;
 }
 
-.option-tag {
-  float: right;
-  margin-top: 4px;
-}
-
 /* 工作流型应用：节点进度条（对话里看进度，明细去「运行详情」） */
 .msg-steps {
   display: flex;
@@ -786,9 +851,9 @@ function onStop() {
   gap: 4px;
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-left: 2px solid var(--el-border-color);
-  background: var(--el-fill-color-lighter);
-  border-radius: var(--border-radius-base, 4px);
+  border-left: 2px solid var(--color-border);
+  background: var(--color-bg-secondary);
+  border-radius: 4px;
 }
 
 .step-item {
@@ -802,33 +867,33 @@ function onStop() {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--el-text-color-disabled);
+  background: var(--color-text-4);
   flex-shrink: 0;
 }
 
 .step-dot.running {
-  background: var(--el-color-warning);
+  background: var(--color-warning);
 }
 
 .step-dot.success {
-  background: var(--el-color-success);
+  background: var(--color-success);
 }
 
 .step-dot.failed {
-  background: var(--el-color-danger);
+  background: var(--color-danger);
 }
 
 .step-label {
-  color: var(--el-text-color-regular);
+  color: var(--color-text-2);
 }
 
 .step-id {
   font-family: var(--font-mono, monospace);
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .step-error {
-  color: var(--el-color-danger);
+  color: var(--color-danger);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -836,7 +901,7 @@ function onStop() {
 }
 
 .ref-detail-empty {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 13px;
 }
 </style>

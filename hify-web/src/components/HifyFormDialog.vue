@@ -1,33 +1,49 @@
 <template>
-  <el-dialog
-    v-model="visible"
-    :title="title"
-    :width="width"
-    :close-on-click-modal="false"
-    align-center
-    @closed="reset"
-  >
-    <el-form
-      ref="formRef"
-      :model="model"
-      :rules="rules"
-      :label-width="labelWidth"
-      @submit.prevent="handleSubmit"
+  <Dialog :open="visible" @update:open="handleOpenChange">
+    <DialogContent
+      class="flex max-h-[calc(100vh-4rem)] flex-col overflow-hidden sm:max-w-none"
+      :style="contentStyle"
+      @interact-outside.prevent
     >
-      <!-- 表单字段由父组件通过插槽提供，scope：{ model, isEdit } -->
-      <slot :model="model" :is-edit="isEdit" />
-    </el-form>
+      <DialogHeader class="shrink-0">
+        <DialogTitle>{{ title }}</DialogTitle>
+        <DialogDescription class="sr-only">{{ title }}</DialogDescription>
+      </DialogHeader>
 
-    <template #footer>
-      <el-button @click="visible = false">取消</el-button>
-      <el-button type="primary" :loading="submitting" @click="handleSubmit">确定</el-button>
-    </template>
-  </el-dialog>
+      <form class="min-h-0 min-w-0 flex-1 overflow-y-auto pr-1" @submit.prevent="handleSubmit">
+        <!-- 表单字段由父组件通过插槽提供，scope：{ model, isEdit } -->
+        <slot :model="model" :is-edit="isEdit" />
+      </form>
+
+      <DialogFooter class="shrink-0">
+        <Button type="button" variant="outline" @click="visible = false">取消</Button>
+        <Button type="button" :disabled="submitting" @click="handleSubmit">
+          <Loader2 v-if="submitting" class="size-4 animate-spin" />
+          确定
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts" generic="T extends Record<string, any> = Record<string, any>">
-import { nextTick, ref } from 'vue'
-import type { FormInstance, FormRules } from 'element-plus'
+import { computed, provide, ref, watch, type Ref } from 'vue'
+import { Loader2 } from '@lucide/vue'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  HIFY_FORM_KEY,
+  type FormItemHandle,
+  type FormRules,
+  type HifyFormContext,
+} from './hify-form/context'
 
 interface Props {
   /** 弹窗标题 */
@@ -36,7 +52,7 @@ interface Props {
   width?: string | number
   /** 表单 label 宽度 */
   labelWidth?: string
-  /** 表单校验规则 */
+  /** 表单校验规则（字段 → 规则数组） */
   rules?: FormRules
   /**
    * 提交回调：由父组件执行 API 调用（用回调 prop 而非 emit——
@@ -57,15 +73,30 @@ const props = withDefaults(defineProps<Props>(), {
 /** 控制显示隐藏（v-model） */
 const visible = defineModel<boolean>({ default: false })
 
-const formRef = ref<FormInstance>()
 const model = ref<T>({} as T)
 const isEdit = ref(false)
 const submitting = ref(false)
+const items = new Set<FormItemHandle>()
+
+const formContext: HifyFormContext = {
+  model: model as unknown as Ref<Record<string, any>>,
+  rules: computed(() => props.rules),
+  labelWidth: props.labelWidth,
+  register: (item) => items.add(item),
+  unregister: (item) => items.delete(item),
+}
+
+provide(HIFY_FORM_KEY, formContext)
+
+const contentStyle = computed(() => {
+  const width = typeof props.width === 'number' ? `${props.width}px` : props.width
+  return { width, maxWidth: width }
+})
 
 function reset() {
   model.value = {} as T
   isEdit.value = false
-  nextTick(() => formRef.value?.clearValidate())
+  for (const item of items) item.clear()
 }
 
 /** 打开弹窗：传 data 为编辑模式，不传为新增模式 */
@@ -78,17 +109,25 @@ function open(data?: T) {
   visible.value = true
 }
 
+function handleOpenChange(next: boolean) {
+  visible.value = next
+}
+
+// 关闭后重置，避免下次打开残留上一次的数据
+watch(visible, (value) => {
+  if (!value) reset()
+})
+
 async function handleSubmit() {
-  if (!formRef.value) return
-  try {
-    await formRef.value.validate()
-  } catch {
-    return // 校验不通过
-  }
+  if (submitting.value) return
+
+  // 字段校验：按挂载顺序（≈ 视觉顺序）逐个校验，全部通过才提交
+  const results = await Promise.all([...items].map((item) => item.validate()))
+  if (results.includes(false)) return
 
   submitting.value = true
   try {
-    await props.onSubmit(model.value)
+    await props.onSubmit(model.value as T)
     visible.value = false
   } catch {
     // 失败提示已由父组件 / request 拦截器处理，保持弹窗打开
@@ -99,3 +138,7 @@ async function handleSubmit() {
 
 defineExpose({ open })
 </script>
+
+<!-- 样式全部走 Tailwind 工具类：DialogContent 的根元素在 Portal 里，
+     父组件的 scoped 属性传不进去，scoped 样式对它是失效的 -->
+

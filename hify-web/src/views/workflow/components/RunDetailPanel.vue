@@ -1,119 +1,182 @@
 <template>
-  <div v-loading="loading" class="run-detail">
-    <el-descriptions v-if="instance" :column="2" size="small" border>
-      <el-descriptions-item label="实例 ID">
-        <span class="mono">{{ instance.id }}</span>
-      </el-descriptions-item>
-      <el-descriptions-item label="状态">
-        <el-tag size="small" :type="INSTANCE_STATUS_TAG[instance.status as WorkflowInstanceStatus]">
-          {{ INSTANCE_STATUS_LABEL[instance.status as WorkflowInstanceStatus] }}
-        </el-tag>
-      </el-descriptions-item>
-      <el-descriptions-item label="开始时间">{{ instance.startTime || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="结束时间">{{ instance.endTime || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="耗时">
-        {{ formatDuration(instance.startTime, instance.endTime) }}
-      </el-descriptions-item>
-      <el-descriptions-item label="触发时间">{{ instance.createTime || '—' }}</el-descriptions-item>
-      <el-descriptions-item v-if="instance.errorMsg" label="失败原因" :span="2">
-        <span class="error-text">{{ instance.errorMsg }}</span>
-      </el-descriptions-item>
-    </el-descriptions>
-
-    <div class="detail-section">
-      <div class="section-title">本次输入</div>
-      <pre v-if="formatJson(instance?.inputJson)" class="json-block">{{
-        formatJson(instance?.inputJson)
-      }}</pre>
-      <el-empty v-else description="无输入数据" :image-size="60" />
+  <div class="run-detail">
+    <div v-if="loading" class="panel-loading">
+      <Loader2 class="size-5 animate-spin" />
+      <span>加载中…</span>
     </div>
 
-    <div class="detail-section">
-      <div class="section-title">本次输出</div>
-      <pre v-if="formatJson(instance?.outputJson)" class="json-block">{{
-        formatJson(instance?.outputJson)
-      }}</pre>
-      <el-empty v-else description="无输出数据" :image-size="60" />
-    </div>
-
-    <div class="detail-section">
-      <div class="section-title">节点执行记录</div>
-      <el-table :data="nodes" size="small" border>
-        <el-table-column label="节点" prop="nodeId" min-width="130">
-          <template #default="{ row }">
-            <span class="mono">{{ row.nodeId }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="类型" prop="nodeType" width="130">
-          <template #default="{ row }">{{ nodeTypeLabel(row.nodeType) }}</template>
-        </el-table-column>
-        <el-table-column label="状态" prop="status" width="90">
-          <template #default="{ row }">
-            <el-tooltip
-              v-if="row.status === 'FAILED' && row.errorMsg"
-              :content="row.errorMsg"
-              placement="top"
-              effect="dark"
-            >
-              <el-tag size="small" type="danger">失败</el-tag>
-            </el-tooltip>
-            <el-tag v-else size="small" :type="execTag(row.status)">
-              {{ execLabel(row.status) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column label="耗时" prop="duration" width="100">
-          <template #default="{ row }">
-            <span class="text-secondary">{{ formatDuration(row.startTime, row.endTime) }}</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" prop="actions" width="80">
-          <template #default="{ row }">
-            <el-button link type="primary" @click="openNodeDetail(row)">入参/出参</el-button>
-          </template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="本次运行还没有节点执行记录" :image-size="60" />
-        </template>
-      </el-table>
-    </div>
-
-    <!-- 单节点入参 / 出参：排查「这个节点当时到底收到了什么」 -->
-    <el-dialog
-      v-model="nodeDialogVisible"
-      :title="`节点 ${currentNode?.nodeId ?? ''} 的入参 / 出参`"
-      width="640px"
-      append-to-body
-    >
-      <div v-loading="nodeLoading">
-        <div class="detail-section">
-          <div class="section-title">入参</div>
-          <pre v-if="formatJson(currentNode?.inputJson)" class="json-block">{{
-            formatJson(currentNode?.inputJson)
-          }}</pre>
-          <el-empty v-else description="无入参数据" :image-size="60" />
+    <template v-else>
+      <!-- 实例概况 -->
+      <div v-if="instance" class="instance-grid">
+        <div class="instance-field">
+          <div class="field-label">实例 ID</div>
+          <div class="field-value mono">{{ instance.id }}</div>
         </div>
-        <div class="detail-section">
-          <div class="section-title">出参</div>
-          <pre v-if="formatJson(currentNode?.outputJson)" class="json-block">{{
-            formatJson(currentNode?.outputJson)
-          }}</pre>
-          <el-empty v-else description="无出参数据" :image-size="60" />
+        <div class="instance-field">
+          <div class="field-label">状态</div>
+          <div class="field-value">
+            <span class="status" :class="statusClass(instance.status)">
+              <span class="dot"></span>
+              {{ INSTANCE_STATUS_LABEL[instance.status as WorkflowInstanceStatus] }}
+            </span>
+          </div>
+        </div>
+        <div class="instance-field">
+          <div class="field-label">开始时间</div>
+          <div class="field-value">{{ instance.startTime || '—' }}</div>
+        </div>
+        <div class="instance-field">
+          <div class="field-label">结束时间</div>
+          <div class="field-value">{{ instance.endTime || '—' }}</div>
+        </div>
+        <div class="instance-field">
+          <div class="field-label">耗时</div>
+          <div class="field-value">{{ formatDuration(instance.startTime, instance.endTime) }}</div>
+        </div>
+        <div class="instance-field">
+          <div class="field-label">触发时间</div>
+          <div class="field-value">{{ instance.createTime || '—' }}</div>
+        </div>
+        <div v-if="instance.errorMsg" class="instance-field span-2">
+          <div class="field-label">失败原因</div>
+          <div class="field-value error-text">{{ instance.errorMsg }}</div>
         </div>
       </div>
-    </el-dialog>
+
+      <div class="detail-section">
+        <div class="section-title">本次输入</div>
+        <pre v-if="formatJson(instance?.inputJson)" class="json-block">{{
+          formatJson(instance?.inputJson)
+        }}</pre>
+        <HifyEmpty v-else description="无输入数据" />
+      </div>
+
+      <div class="detail-section">
+        <div class="section-title">本次输出</div>
+        <pre v-if="formatJson(instance?.outputJson)" class="json-block">{{
+          formatJson(instance?.outputJson)
+        }}</pre>
+        <HifyEmpty v-else description="无输出数据" />
+      </div>
+
+      <div class="detail-section">
+        <div class="section-title">节点执行记录</div>
+        <div class="node-table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>节点</TableHead>
+                <TableHead class="w-[130px]">类型</TableHead>
+                <TableHead class="w-[90px]">状态</TableHead>
+                <TableHead class="w-[100px]">耗时</TableHead>
+                <TableHead class="w-[90px]">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableEmpty v-if="nodes.length === 0" :colspan="5">
+                <span class="text-sm text-muted-foreground">本次运行还没有节点执行记录</span>
+              </TableEmpty>
+              <TableRow v-for="row in nodes" :key="row.id">
+                <TableCell><span class="mono">{{ row.nodeId }}</span></TableCell>
+                <TableCell>{{ nodeTypeLabel(row.nodeType) }}</TableCell>
+                <TableCell>
+                  <Tooltip v-if="row.status === 'FAILED' && row.errorMsg">
+                    <TooltipTrigger as-child>
+                      <span class="status failed">
+                        <span class="dot"></span>
+                        失败
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent class="max-w-80 break-all">
+                      {{ row.errorMsg }}
+                    </TooltipContent>
+                  </Tooltip>
+                  <span v-else class="status" :class="statusClass(row.status)">
+                    <span class="dot"></span>
+                    {{ execLabel(row.status) }}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <span class="mono-text">
+                    {{ formatDuration(row.startTime, row.endTime) }}
+                  </span>
+                </TableCell>
+                <TableCell>
+                  <Button variant="ghost" size="sm" class="h-7 px-2" @click="openNodeDetail(row)">
+                    入参/出参
+                  </Button>
+                </TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
+    </template>
+
+    <!-- 单节点入参 / 出参：排查「这个节点当时到底收到了什么」 -->
+    <Dialog v-model:open="nodeDialogVisible">
+      <DialogContent
+        class="flex max-h-[calc(100vh-4rem)] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[640px]"
+      >
+        <DialogHeader class="shrink-0">
+          <DialogTitle>节点 {{ currentNode?.nodeId ?? '' }} 的入参 / 出参</DialogTitle>
+          <DialogDescription class="sr-only">节点入参 / 出参</DialogDescription>
+        </DialogHeader>
+
+        <div class="min-h-0 flex-1 overflow-y-auto pr-1">
+          <div v-if="nodeLoading" class="panel-loading">
+            <Loader2 class="size-5 animate-spin" />
+            <span>加载中…</span>
+          </div>
+          <template v-else>
+            <div class="detail-section first">
+              <div class="section-title">入参</div>
+              <pre v-if="formatJson(currentNode?.inputJson)" class="json-block">{{
+                formatJson(currentNode?.inputJson)
+              }}</pre>
+              <HifyEmpty v-else description="无入参数据" />
+            </div>
+            <div class="detail-section">
+              <div class="section-title">出参</div>
+              <pre v-if="formatJson(currentNode?.outputJson)" class="json-block">{{
+                formatJson(currentNode?.outputJson)
+              }}</pre>
+              <HifyEmpty v-else description="无出参数据" />
+            </div>
+          </template>
+        </div>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
+import { Loader2 } from '@lucide/vue'
+import HifyEmpty from '@/components/HifyEmpty.vue'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatDuration, formatJson } from '@/utils/format'
 import { getSse } from '@/utils/sse'
 import {
   INSTANCE_STATUS_LABEL,
-  INSTANCE_STATUS_TAG,
   NODE_EXEC_STATUS_LABEL,
-  NODE_EXEC_STATUS_TAG,
   getInstanceNodes,
   getNodeExecDetail,
   getWorkflowInstanceDetail,
@@ -277,9 +340,12 @@ function nodeTypeLabel(nodeType: string): string {
   return meta ? `${meta.label}（${nodeType}）` : nodeType
 }
 
-// el-table 插槽里的 row 是 any，直接用它索引 Record 会报 TS7053，包一层收窄类型
-function execTag(status: WorkflowNodeExecStatus) {
-  return NODE_EXEC_STATUS_TAG[status] ?? 'info'
+/** 状态点配色：跑动琥珀、成功薄荷、失败玫红、跳过/取消灰 */
+function statusClass(status: WorkflowInstanceStatus | WorkflowNodeExecStatus): string {
+  if (status === 'RUNNING') return 'running'
+  if (status === 'SUCCESS') return ''
+  if (status === 'FAILED') return 'failed'
+  return 'skipped'
 }
 
 function execLabel(status: WorkflowNodeExecStatus): string {
@@ -304,15 +370,62 @@ async function openNodeDetail(row: WorkflowNodeExec) {
 </script>
 
 <style scoped>
+.panel-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 120px;
+  color: var(--color-text-3);
+  font-size: 13px;
+}
+
+.instance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.instance-field.span-2 {
+  grid-column: span 2;
+}
+
+.field-label {
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--color-text-3);
+}
+
+.field-value {
+  font-size: 13px;
+  color: var(--color-text-1);
+  word-break: break-all;
+}
+
 .detail-section {
   margin-top: var(--space-4);
+}
+
+.detail-section.first {
+  margin-top: 0;
 }
 
 .section-title {
   margin-bottom: var(--space-2);
   font-size: 13px;
-  font-weight: var(--font-weight-semibold);
-  color: var(--el-text-color-primary);
+  font-weight: 600;
+  color: var(--color-text-1);
+}
+
+.node-table-wrap {
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
 }
 
 .json-block {
@@ -325,12 +438,12 @@ async function openNodeDetail(row: WorkflowNodeExec) {
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-all;
-  background: var(--el-fill-color-light);
+  background: var(--color-bg-secondary);
   border-radius: 6px;
 }
 
 .error-text {
-  color: var(--el-color-danger);
+  color: var(--color-danger);
 }
 
 .mono {
@@ -338,8 +451,48 @@ async function openNodeDetail(row: WorkflowNodeExec) {
   font-size: 12px;
 }
 
-.text-secondary {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+.mono-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
+}
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.running {
+  color: var(--color-text-2);
+}
+
+.status.running .dot {
+  background: var(--color-warning);
+}
+
+.status.failed {
+  color: var(--color-text-3);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
+}
+
+.status.skipped {
+  color: var(--color-text-3);
+}
+
+.status.skipped .dot {
+  background: var(--color-neutral-400);
 }
 </style>

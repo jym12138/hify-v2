@@ -36,19 +36,19 @@
   --color-mint-900: #0E544A;
   --color-mint-950: #042F29;
 
-  /* ---- 1.3 中性色阶：冷灰 Neutral（背景 / 文字，带极轻微蓝紫倾向） ---- */
+  /* ---- 1.3 中性色阶：暖灰 Neutral（纸白 / 墨黑，极轻微暖倾向） ---- */
   --color-neutral-0:   #FFFFFF;
-  --color-neutral-50:  #F8F9FC; /* 页面底色 */
-  --color-neutral-100: #F0F2F8;
-  --color-neutral-200: #E5E8F0;
-  --color-neutral-300: #D0D5E3;
-  --color-neutral-400: #9DA3B8; /* 禁用 / 占位 */
-  --color-neutral-500: #6E7488; /* 次要文字 */
-  --color-neutral-600: #4D5268; /* 次级文字 */
-  --color-neutral-700: #3A3E52;
-  --color-neutral-800: #272A3B;
-  --color-neutral-900: #191C29; /* 主文字 */
-  --color-neutral-950: #0E101B;
+  --color-neutral-50:  #F7F6F3; /* 页面底色（暖纸白） */
+  --color-neutral-100: #F1EEE8; /* 浅底 / hover / 次级按钮 */
+  --color-neutral-200: #E7E3DC; /* 边框（1px 分层的唯一手段） */
+  --color-neutral-300: #DFDBD3; /* 强边框 / 滚动条 */
+  --color-neutral-400: #A8A49C; /* 占位 / 禁用 */
+  --color-neutral-500: #6B6E7A; /* 辅助文字，白底 5.07:1 */
+  --color-neutral-600: #5C5F6B; /* 次级文字，白底 6.2:1 */
+  --color-neutral-700: #43464F;
+  --color-neutral-800: #2C2F36;
+  --color-neutral-900: #1B1D22; /* 主文字（墨黑） */
+  --color-neutral-950: #15171C; /* 侧栏 / 深色表面 */
 
   /* ---- 1.4 状态色阶（Info=青 / Warning=琥珀 / Danger=玫红，Success 复用 Mint） ---- */
   --color-cyan-100:  #E0F2FE;
@@ -174,8 +174,8 @@
   --color-surface-foreground: var(--color-neutral-900);
   --color-overlay:          var(--color-neutral-0); /* 下拉 / 浮层 */
   --color-overlay-foreground: var(--color-neutral-900);
-  --color-bg-dark:          #0F1118; /* 近黑深色底（非纯黑，极轻微冷蓝倾向），侧边栏等深色表面 */
-  --color-bg-secondary:     #F0F2F8; /* 内容区浅灰底，衬托上面的白色卡片 */
+  --color-bg-dark:          #15171C; /* 墨黑侧栏 / 深色表面 */
+  --color-bg-secondary:     #F7F6F3; /* 内容区暖纸白底，与白色卡片靠 1px 边框分层 */
 
   /* ---- 2.2 文字色阶 ---- */
   --color-text-1: var(--color-neutral-900); /* 标题 / 主文字 */
@@ -193,12 +193,13 @@
   --color-primary-subtle-foreground: var(--color-violet-700);
   --color-primary-border:     var(--color-violet-200);
 
-  /* ---- 2.4 辅色（青·薄荷绿，数据 / 状态） ---- */
-  --color-accent:            var(--color-mint-500);
-  --color-accent-hover:      var(--color-mint-600);
-  --color-accent-foreground: var(--color-neutral-0);
-  --color-accent-subtle:     var(--color-mint-50);
-  --color-accent-subtle-foreground: var(--color-mint-700);
+  /* ---- 2.4 辅色（青·薄荷绿，数据 / 状态）
+     注意：不叫 --color-accent —— 该名字被 Tailwind/shadcn 占用（中性 hover 色） ---- */
+  --color-brand-accent:            var(--color-mint-500);
+  --color-brand-accent-hover:      var(--color-mint-600);
+  --color-brand-accent-foreground: var(--color-neutral-0);
+  --color-brand-accent-subtle:     var(--color-mint-50);
+  --color-brand-accent-subtle-foreground: var(--color-mint-700);
 
   /* ---- 2.5 中性 / 边框 ---- */
   --color-muted:           var(--color-neutral-100);
@@ -245,7 +246,7 @@
   --transition-all:       all var(--duration-normal) var(--ease-out);
 
   /* ---- 2.9 间距与布局语义 ---- */
-  --spacing-page: var(--space-6);  /* 24px 页面边距 */
+  --spacing-page: 24px;            /* 页面边距 */
   --spacing-card: var(--space-5);  /* 20px 卡片内边距 */
   --spacing-gap:  var(--space-4);  /* 16px 元素间距 */
   --topbar-height: 56px;           /* 顶栏高度 */
@@ -291,27 +292,27 @@
   --input-placeholder:    var(--color-text-4);
   --input-fg:             var(--color-text-1);
 
-  /* ---- 3.3 卡片 ---- */
+  /* ---- 3.3 卡片（Tailwind Plus：白卡 + 一档极轻阴影，与底色拉开层次） ---- */
   --card-bg:          var(--color-surface);
   --card-border:      var(--color-border);
-  --card-radius:      var(--radius-lg);
-  --card-shadow:      var(--shadow-sm);
-  --card-shadow-hover: var(--shadow-md);
+  --card-radius:      var(--radius-xl);
+  --card-shadow:      0 1px 2px 0 rgb(16 24 40 / 0.04);
+  --card-shadow-hover: 0 1px 3px 0 rgb(16 24 40 / 0.06), 0 1px 2px -1px rgb(16 24 40 / 0.06);
   --card-padding:     var(--space-5);
   --card-header-fg:   var(--color-text-1);
 
   /* ---- 3.4 表格（管理后台核心） ---- */
-  --table-header-bg:       var(--color-neutral-50);
-  --table-header-fg:       var(--color-text-2);
+  --table-header-bg:       var(--color-surface);
+  --table-header-fg:       var(--color-neutral-500);
   --table-row-hover-bg:    var(--color-neutral-50);
   --table-row-selected-bg: var(--color-primary-subtle);
   --table-border:          var(--color-border);
   --table-stripe-bg:       var(--color-neutral-50);
-  --table-cell-padding-y:  var(--space-3);
-  --table-cell-padding-x:  var(--space-4);
+  --table-cell-padding-y:  0;
+  --table-cell-padding-x:  10px;
 
   /* ---- 3.5 标签 / 状态点 ---- */
-  --tag-radius: var(--radius-full);
+  --tag-radius: var(--radius-xs);
   --tag-default-bg: var(--color-neutral-100);
   --tag-default-fg: var(--color-text-2);
   --tag-primary-bg: var(--color-primary-subtle);
@@ -326,18 +327,18 @@
   --tag-info-fg:    var(--color-info-subtle-foreground);
   --status-dot-size: 8px;
 
-  /* ---- 3.6 侧边栏（深色，科技感） ---- */
-  --sidebar-width:            220px;
+  /* ---- 3.6 侧边栏（Tailwind Plus 应用外壳：深墨侧栏 + 高亮当前项） ---- */
+  --sidebar-width:            232px;
   --sidebar-width-collapsed:  64px;
   --sidebar-bg:               var(--color-bg-dark);
-  --sidebar-fg:               rgba(255 255 255 / 0.88); /* 菜单默认白色文字 */
-  --sidebar-fg-muted:         rgba(255 255 255 / 0.45); /* 副文字 / 版本号 */
-  --sidebar-item-hover-bg:    rgba(255 255 255 / 0.10); /* hover 微亮 */
-  --sidebar-item-active-bg:   rgba(255 255 255 / 0.10); /* 选中微亮 */
+  --sidebar-fg:               rgba(255 255 255 / 0.76); /* 菜单默认文字，深底 ≈ 10:1 */
+  --sidebar-fg-muted:         rgba(255 255 255 / 0.52); /* 副文字 / 版本号 ≈ 5.6:1 */
+  --sidebar-item-hover-bg:    rgba(255 255 255 / 0.06);
+  --sidebar-item-active-bg:   rgba(109 104 243 / 0.22);
   --sidebar-item-active-fg:   #FFFFFF;
-  --sidebar-item-radius:      var(--radius-md);
-  --sidebar-accent:           var(--color-primary); /* 选中左侧 3px 主色竖线 */
-  --sidebar-border:           rgba(255 255 255 / 0.06);
+  --sidebar-item-radius:      var(--radius-sm);
+  --sidebar-accent:           var(--color-violet-400); /* 选中左侧 2px 主色竖线 */
+  --sidebar-border:           rgba(255 255 255 / 0.07);
   --sidebar-logo-fg:          #FFFFFF;
 
   /* ---- 3.7 对话页（气泡） ---- */
@@ -382,6 +383,6 @@
 
   --color-primary-subtle:        hsl(var(--hsl-primary) / 0.16);
   --color-primary-subtle-foreground: var(--color-violet-300);
-  --color-accent-subtle:         hsl(var(--hsl-accent) / 0.16);
-  --color-accent-subtle-foreground: var(--color-mint-300);
+  --color-brand-accent-subtle:         hsl(var(--hsl-accent) / 0.16);
+  --color-brand-accent-subtle-foreground: var(--color-mint-300);
 }
