@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { AxiosInstance, AxiosRequestConfig } from 'axios'
-import { ElMessage } from 'element-plus'
+import { notifyError } from '@/utils/notify'
 import type { Result } from '@/types'
 
 const TOKEN_KEY = 'hify_token'
@@ -24,7 +24,7 @@ service.interceptors.response.use(
   (response) => {
     const res = response.data as Result
     if (res.code !== 200) {
-      ElMessage.error(res.message || '请求失败')
+      notifyError(res.message || '请求失败')
       return Promise.reject(new Error(res.message || '请求失败'))
     }
     return response
@@ -38,7 +38,7 @@ service.interceptors.response.use(
       }
     }
     const msg = error.response?.data?.message || error.message || '网络错误'
-    ElMessage.error(msg)
+    notifyError(msg)
     return Promise.reject(error)
   },
 )

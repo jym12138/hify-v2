@@ -1,56 +1,96 @@
 <template>
-  <el-drawer
-    v-model="visible"
-    :title="documentName ? `分段预览 · ${documentName}` : '分段预览'"
-    size="70%"
-    destroy-on-close
-  >
-    <div v-if="documentId" class="drawer-body">
-      <HifyTable :key="documentId" :columns="columns" :api="fetchPage">
-        <template #chunkIndex="{ row }">
-          <el-tag size="small" type="info">#{{ row.chunkIndex }}</el-tag>
-        </template>
-        <template #titlePath="{ row }">
-          <span v-if="row.titlePath">{{ row.titlePath }}</span>
-          <span v-else class="text-secondary">—</span>
-        </template>
-        <template #contentPreview="{ row }">
-          <span class="segment-preview">{{ row.contentPreview }}</span>
-        </template>
-        <template #actions="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">查看全文</el-button>
-        </template>
-      </HifyTable>
-    </div>
-  </el-drawer>
+  <Sheet v-model:open="visible">
+    <SheetContent
+      side="right"
+      class="flex flex-col gap-0 p-0 data-[side=right]:w-[70vw] data-[side=right]:sm:max-w-[70vw]"
+    >
+      <SheetHeader class="shrink-0 border-b px-6 py-4">
+        <SheetTitle>{{ documentName ? `分段预览 · ${documentName}` : '分段预览' }}</SheetTitle>
+        <SheetDescription class="sr-only">分段预览</SheetDescription>
+      </SheetHeader>
 
-  <!-- 全文弹窗（append-to-body：抽屉之上仍需可点，不能挂在抽屉内） -->
-  <el-dialog
-    v-model="detailVisible"
-    :title="detail ? `分段 #${detail.chunkIndex} 全文` : '分段全文'"
-    width="720px"
-    append-to-body
-    align-center
-  >
-    <div v-loading="detailLoading" class="segment-detail">
-      <div v-if="detail" class="segment-detail-meta">
-        <span>所属文档：{{ detail.documentName || '—' }}</span>
-        <span v-if="detail.titlePath">标题路径：{{ detail.titlePath }}</span>
-        <span v-if="detail.tokenCount != null">约 {{ detail.tokenCount }} tokens</span>
-        <span v-if="detail.charOffset != null">字符偏移：{{ detail.charOffset }}</span>
+      <div v-if="documentId" class="drawer-body">
+        <HifyTable :key="documentId" :columns="columns" :api="fetchPage">
+          <template #chunkIndex="{ row }">
+            <Badge variant="secondary">#{{ row.chunkIndex }}</Badge>
+          </template>
+          <template #titlePath="{ row }">
+            <span v-if="row.titlePath">{{ row.titlePath }}</span>
+            <span v-else class="text-secondary">—</span>
+          </template>
+          <template #contentPreview="{ row }">
+            <span class="segment-preview">{{ row.contentPreview }}</span>
+          </template>
+          <template #actions="{ row }">
+            <Button variant="ghost" size="sm" class="h-7 px-2" @click="openDetail(row)">
+              查看全文
+            </Button>
+          </template>
+        </HifyTable>
       </div>
-      <pre class="segment-detail-content">{{ detail?.content }}</pre>
-    </div>
-    <template #footer>
-      <el-button @click="detailVisible = false">关闭</el-button>
-    </template>
-  </el-dialog>
+    </SheetContent>
+  </Sheet>
+
+  <!-- 全文弹窗（Dialog 自带 Portal，天然浮在抽屉之上） -->
+  <Dialog v-model:open="detailVisible">
+    <DialogContent
+      class="flex max-h-[calc(100vh-4rem)] w-[720px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden sm:max-w-[720px]"
+    >
+      <DialogHeader class="shrink-0">
+        <DialogTitle>{{ detail ? `分段 #${detail.chunkIndex} 全文` : '分段全文' }}</DialogTitle>
+        <DialogDescription class="sr-only">分段全文</DialogDescription>
+      </DialogHeader>
+
+      <div class="segment-detail">
+        <div v-if="detailLoading" class="segment-loading">
+          <Loader2 class="size-5 animate-spin" />
+          <span>加载中…</span>
+        </div>
+        <template v-else>
+          <div v-if="detail" class="segment-detail-meta">
+            <span>所属文档：{{ detail.documentName || '—' }}</span>
+            <span v-if="detail.titlePath">标题路径：{{ detail.titlePath }}</span>
+            <span v-if="detail.tokenCount != null">约 {{ detail.tokenCount }} tokens</span>
+            <span v-if="detail.charOffset != null">字符偏移：{{ detail.charOffset }}</span>
+          </div>
+          <pre class="segment-detail-content">{{ detail?.content }}</pre>
+        </template>
+      </div>
+
+      <DialogFooter class="shrink-0">
+        <Button variant="outline" @click="detailVisible = false">关闭</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
+import { Loader2 } from '@lucide/vue'
 import HifyTable from '@/components/HifyTable.vue'
-import { getSegmentDetail, getSegmentPage, type DocumentSegment, type DocumentSegmentDetail } from '@/api/knowledge'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import {
+  getSegmentDetail,
+  getSegmentPage,
+  type DocumentSegment,
+  type DocumentSegmentDetail,
+} from '@/api/knowledge'
 import type { PageQuery, PageResult } from '@/types'
 
 interface Props {
@@ -94,7 +134,10 @@ async function openDetail(row: DocumentSegment) {
 
 <style scoped>
 .drawer-body {
-  height: 100%;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) 24px 24px;
 }
 
 .segment-preview {
@@ -105,11 +148,21 @@ async function openDetail(row: DocumentSegment) {
   overflow: hidden;
   font-size: 13px;
   line-height: 1.6;
-  color: var(--color-text-2, var(--el-text-color-regular));
+  color: var(--color-text-2);
 }
 
 .segment-detail {
   min-height: 120px;
+}
+
+.segment-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 120px;
+  color: var(--color-text-3);
+  font-size: 13px;
 }
 
 .segment-detail-meta {
@@ -118,7 +171,7 @@ async function openDetail(row: DocumentSegment) {
   gap: var(--space-4);
   margin-bottom: var(--space-3);
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .segment-detail-content {
@@ -127,7 +180,7 @@ async function openDetail(row: DocumentSegment) {
   overflow: auto;
   padding: var(--space-3);
   border-radius: var(--radius-md, 6px);
-  background-color: var(--el-fill-color-light);
+  background-color: var(--color-bg-secondary);
   font-family: var(--font-sans, inherit);
   font-size: 13px;
   line-height: 1.75;
@@ -136,6 +189,6 @@ async function openDetail(row: DocumentSegment) {
 }
 
 .text-secondary {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 </style>

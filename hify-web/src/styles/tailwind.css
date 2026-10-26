@@ -1,0 +1,124 @@
+
+/* ==========================================================================
+   Tailwind v4 + shadcn-vue 基座
+   - 主题色不在这里定义：全部桥接到 tokens.css 的 Semantic 层
+   - Element Plus 已移除，preflight 正常启用（表单控件 / 标题的浏览器默认样式被重置）
+   ========================================================================== */
+
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "tw-animate-css";
+@import "shadcn-vue/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* --------------------------------------------------------------------------
+   shadcn 主题变量 → hify 设计 token 映射
+   只在 :root 定义一次；.dark 由 tokens.css 的 .dark 块驱动（都是 var() 引用）
+   -------------------------------------------------------------------------- */
+:root {
+  --background: var(--color-background);
+  --foreground: var(--color-foreground);
+
+  --card: var(--color-surface);
+  --card-foreground: var(--color-surface-foreground);
+
+  --popover: var(--color-overlay);
+  --popover-foreground: var(--color-overlay-foreground);
+
+  --primary: var(--color-violet-600);
+  --primary-foreground: var(--color-neutral-0);
+
+  --secondary: var(--color-neutral-100);
+  --secondary-foreground: var(--color-text-1);
+
+  --muted: var(--color-neutral-100);
+  --muted-foreground: var(--color-neutral-500);
+
+  /* shadcn 的 accent = 悬停/选中底色，走中性色；hify 的薄荷绿已改名 --color-brand-accent */
+  --accent: var(--color-neutral-100);
+  --accent-foreground: var(--color-text-1);
+
+  --destructive: var(--color-danger);
+  --destructive-foreground: var(--color-danger-foreground);
+
+  --border: var(--color-border);
+  --input: var(--color-input);
+  --ring: var(--color-ring);
+
+  --radius: var(--radius-md);
+
+  --chart-1: var(--color-violet-500);
+  --chart-2: var(--color-mint-500);
+  --chart-3: var(--color-cyan-500);
+  --chart-4: var(--color-amber-400);
+  --chart-5: var(--color-rose-500);
+
+  --sidebar: var(--sidebar-bg);
+  --sidebar-foreground: var(--sidebar-fg);
+  --sidebar-primary: var(--color-violet-600);
+  --sidebar-primary-foreground: var(--color-neutral-0);
+  --sidebar-accent: var(--sidebar-item-hover-bg);
+  --sidebar-accent-foreground: var(--sidebar-item-active-fg);
+  --sidebar-border: var(--sidebar-border);
+  --sidebar-ring: var(--color-ring);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-heading: var(--font-sans);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

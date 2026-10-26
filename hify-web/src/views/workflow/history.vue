@@ -1,82 +1,133 @@
 <template>
-  <PageHeader :title="definition?.name || '运行历史'" :description="pageDescription">
-    <template #actions>
-      <el-button @click="goBack">返回列表</el-button>
-      <el-button type="primary" @click="goCanvas">回到画布</el-button>
-    </template>
-  </PageHeader>
+  <div class="page">
+    <PageHeader :title="definition?.name || '运行历史'" :description="pageDescription">
+      <template #actions>
+        <Button variant="outline" @click="goBack">返回列表</Button>
+        <Button @click="goCanvas">回到画布</Button>
+      </template>
+    </PageHeader>
 
-  <div class="card">
+    <div class="panel page-panel">
     <div class="toolbar">
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable class="toolbar-status">
-        <el-option
-          v-for="(label, value) in INSTANCE_STATUS_LABEL"
-          :key="value"
-          :value="value"
-          :label="label"
-        />
-      </el-select>
-      <el-button @click="handleSearch">搜索</el-button>
+      <Select v-model="statusFilter">
+        <SelectTrigger class="toolbar-status">
+          <SelectValue placeholder="全部状态" />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value="ALL">全部状态</SelectItem>
+          <SelectItem
+            v-for="(label, value) in INSTANCE_STATUS_LABEL"
+            :key="value"
+            :value="value"
+          >
+            {{ label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
       <span v-if="hasRunning" class="polling-tip">
-        <el-icon class="is-loading"><Loading /></el-icon>
+        <Loader2 class="size-3.5 animate-spin" />
         有运行中的实例，每 3 秒自动刷新
       </span>
       <span class="toolbar-hint">每次运行都会落库，点「运行明细」看本次输入/输出与各节点执行记录</span>
     </div>
 
-    <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
-      <template #instanceId="{ row }">
-        <el-tooltip :content="row.id" placement="top" effect="dark">
-          <span class="mono">{{ shortId(row.id) }}</span>
-        </el-tooltip>
-      </template>
-      <template #status="{ row }">
-        <el-tooltip
-          v-if="row.status === 'FAILED' && row.errorMsg"
-          :content="row.errorMsg"
-          placement="top"
-          effect="dark"
-        >
-          <el-tag size="small" type="danger">失败</el-tag>
-        </el-tooltip>
-        <el-tag
-          v-else
-          size="small"
-          :type="INSTANCE_STATUS_TAG[row.status as WorkflowInstanceStatus]"
-        >
-          {{ INSTANCE_STATUS_LABEL[row.status as WorkflowInstanceStatus] || row.status }}
-        </el-tag>
-      </template>
-      <template #duration="{ row }">
-        <span class="text-secondary">{{ formatDuration(row.startTime, row.endTime) }}</span>
-      </template>
-      <template #actions="{ row }">
-        <el-button link type="primary" @click="openDetail(row)">运行明细</el-button>
-        <el-button v-if="row.status === 'RUNNING'" link type="danger" @click="handleCancel(row)">
-          停止
-        </el-button>
-      </template>
-    </HifyTable>
+      <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
+        <template #instanceId="{ row }">
+          <Tooltip>
+            <TooltipTrigger as-child>
+              <span class="mono-text">{{ shortId(row.id) }}</span>
+            </TooltipTrigger>
+            <TooltipContent>{{ row.id }}</TooltipContent>
+          </Tooltip>
+        </template>
+        <template #status="{ row }">
+          <Tooltip v-if="row.status === 'FAILED' && row.errorMsg">
+            <TooltipTrigger as-child>
+              <span class="status failed">
+                <span class="dot"></span>
+                失败
+              </span>
+            </TooltipTrigger>
+            <TooltipContent class="max-w-80 break-all">{{ row.errorMsg }}</TooltipContent>
+          </Tooltip>
+          <span v-else class="status" :class="statusClass(row.status)">
+            <span class="dot"></span>
+            {{ INSTANCE_STATUS_LABEL[row.status as WorkflowInstanceStatus] || row.status }}
+          </span>
+        </template>
+        <template #startTime="{ row }">
+          <span class="mono-text">{{ formatTime(row.startTime) }}</span>
+        </template>
+        <template #endTime="{ row }">
+          <span class="mono-text">{{ formatTime(row.endTime) }}</span>
+        </template>
+        <template #duration="{ row }">
+          <span class="mono-text">{{ formatDuration(row.startTime, row.endTime) }}</span>
+        </template>
+        <template #actions="{ row }">
+          <div class="row-actions">
+            <Button variant="ghost" size="sm" class="h-7 px-2" @click="openDetail(row)">
+              明细
+            </Button>
+            <Button
+              v-if="row.status === 'RUNNING'"
+              variant="ghost"
+              size="sm"
+              class="h-7 px-2 text-destructive"
+              @click="handleCancel(row)"
+            >
+              停止
+            </Button>
+          </div>
+        </template>
+      </HifyTable>
+    </div>
   </div>
 
   <!-- 运行明细：本次运行的输入/输出 + 各节点执行记录（面板自己按 instanceId 拉数据） -->
-  <el-drawer v-model="drawerVisible" title="运行明细" size="760px">
-    <RunDetailPanel :instance-id="currentInstanceId" />
-  </el-drawer>
+  <Sheet v-model:open="drawerVisible">
+    <SheetContent
+      side="right"
+      class="flex flex-col gap-0 p-0 data-[side=right]:w-[min(760px,100vw)] data-[side=right]:sm:max-w-[760px]"
+    >
+      <SheetHeader class="shrink-0 border-b px-6 py-4">
+        <SheetTitle>运行明细</SheetTitle>
+        <SheetDescription class="sr-only">运行明细</SheetDescription>
+      </SheetHeader>
+      <div class="run-panel-body">
+        <RunDetailPanel :instance-id="currentInstanceId" />
+      </div>
+    </SheetContent>
+  </Sheet>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Loading } from '@element-plus/icons-vue'
+import { Loader2 } from '@lucide/vue'
 import PageHeader from '@/components/PageHeader.vue'
 import HifyTable from '@/components/HifyTable.vue'
+import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import RunDetailPanel from './components/RunDetailPanel.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { formatDuration } from '@/utils/format'
 import {
   INSTANCE_STATUS_LABEL,
-  INSTANCE_STATUS_TAG,
   cancelWorkflowInstance,
   getWorkflowDefinitionDetail,
   getWorkflowInstancePage,
@@ -113,17 +164,17 @@ const pageDescription = computed(() =>
 )
 
 const columns = [
-  { label: '实例', prop: 'id', slot: 'instanceId', minWidth: 180 },
-  { label: '状态', prop: 'status', slot: 'status', width: 100 },
-  { label: '开始时间', prop: 'startTime', width: 180 },
-  { label: '结束时间', prop: 'endTime', width: 180 },
-  { label: '耗时', prop: 'duration', slot: 'duration', width: 110 },
-  { label: '操作', prop: 'actions', slot: 'actions', width: 150 },
+  { label: '实例', prop: 'id', slot: 'instanceId', minWidth: 160 },
+  { label: '状态', prop: 'status', slot: 'status', width: 96 },
+  { label: '开始时间', prop: 'startTime', slot: 'startTime', width: 130 },
+  { label: '结束时间', prop: 'endTime', slot: 'endTime', width: 130 },
+  { label: '耗时', prop: 'duration', slot: 'duration', width: 100 },
+  { label: '操作', prop: 'actions', slot: 'actions', width: 132 },
 ]
 
 // ---------------- 列表 ----------------
 
-const statusFilter = ref<WorkflowInstanceStatus | ''>('')
+const statusFilter = ref<WorkflowInstanceStatus | 'ALL'>('ALL')
 
 /** 是否有运行中的实例：由列表响应推导，用于启停轮询 */
 const hasRunning = ref(false)
@@ -132,7 +183,7 @@ async function fetchPage(params: PageQuery): Promise<PageResult<WorkflowInstance
   const query: WorkflowInstanceQuery = {
     ...params,
     definitionId,
-    status: statusFilter.value || undefined,
+    status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
   }
   const result = await getWorkflowInstancePage(query)
   hasRunning.value = (result.list ?? []).some((item) => item.status === 'RUNNING')
@@ -141,6 +192,22 @@ async function fetchPage(params: PageQuery): Promise<PageResult<WorkflowInstance
 
 function handleSearch() {
   tableRef.value?.search()
+}
+
+watch(statusFilter, handleSearch)
+
+/** 状态只影响点的颜色，文字保持中性 */
+function statusClass(status: WorkflowInstanceStatus): Record<string, boolean> {
+  return {
+    running: status === 'RUNNING',
+    failed: status === 'FAILED',
+    idle: status === 'CANCELLED',
+  }
+}
+
+function formatTime(value?: string | null): string {
+  if (!value) return '—'
+  return value.slice(0, 16).replace('T', ' ').slice(5)
 }
 
 /**
@@ -222,11 +289,30 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--topbar-height) - var(--spacing-page) * 2);
+}
+
+.page-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-panel :deep(.hify-table) {
+  flex: 1;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  margin-bottom: var(--spacing-gap);
+  padding: var(--space-3) var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .toolbar-status {
@@ -236,24 +322,66 @@ onMounted(async () => {
 .toolbar-hint {
   margin-left: auto;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .polling-tip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  color: var(--el-color-primary);
+  font-size: 11.5px;
+  color: var(--color-text-2);
 }
 
-.text-secondary {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
 }
 
-.mono {
-  font-family: var(--font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: 12px;
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
 }
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.running .dot {
+  background: var(--color-warning);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
+}
+
+.status.idle {
+  color: var(--color-text-3);
+}
+
+.status.idle .dot {
+  background: var(--color-neutral-400);
+}
+
+.mono-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
+}
+
+.run-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) 24px 24px;
+}
+
 </style>

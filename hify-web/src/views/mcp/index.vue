@@ -1,70 +1,132 @@
 <template>
-  <PageHeader>
-    <template #actions>
-      <el-button type="primary" @click="openCreate">接入 MCP 服务器</el-button>
-    </template>
-  </PageHeader>
+  <div class="page">
+    <PageHeader>
+      <template #actions>
+        <Button @click="openCreate">接入 MCP 服务器</Button>
+      </template>
+    </PageHeader>
 
-  <div class="card">
+    <div class="panel page-panel">
     <div class="toolbar">
-      <el-input
-        v-model="keyword"
-        placeholder="搜索名称"
-        clearable
-        class="toolbar-keyword"
-        @keyup.enter="handleSearch"
-        @clear="handleSearch"
-      />
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable class="toolbar-status">
-        <el-option value="ENABLED" label="启用" />
-        <el-option value="DISABLED" label="停用" />
-      </el-select>
-      <el-button @click="handleSearch">搜索</el-button>
+      <div class="toolbar-keyword">
+        <Search class="toolbar-search-icon" />
+        <Input
+          v-model="keyword"
+          placeholder="搜索名称"
+          class="h-8 pl-8 pr-8"
+          @keyup.enter="handleSearch"
+        />
+        <button
+          v-if="keyword"
+          type="button"
+          class="toolbar-clear"
+          aria-label="清空搜索"
+          @click="clearKeyword"
+        >
+          <X class="size-3.5" />
+        </button>
+      </div>
+
+      <Select v-model="statusFilter">
+        <SelectTrigger class="toolbar-status">
+          <SelectValue placeholder="全部状态" />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value="ALL">全部状态</SelectItem>
+          <SelectItem value="ENABLED">启用</SelectItem>
+          <SelectItem value="DISABLED">停用</SelectItem>
+        </SelectContent>
+      </Select>
     </div>
 
-    <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
-      <template #name="{ row }">
-        <div class="cell-name">{{ row.name }}</div>
-        <div v-if="row.description" class="cell-desc">{{ row.description }}</div>
-      </template>
-      <template #endpointUrl="{ row }">
-        <TextOverflow :text="row.endpointUrl" />
-        <div class="cell-desc">{{ transportLabel(row.transport) }}</div>
-      </template>
-      <template #authType="{ row }">
-        <span v-if="row.authType === 'NONE'" class="cell-muted">无认证</span>
-        <span v-else>{{ row.authHeaderName || '认证头' }}</span>
-      </template>
-      <template #status="{ row }">
-        <el-tag :type="row.status === 'ENABLED' ? 'success' : 'info'" size="small">
-          {{ row.status === 'ENABLED' ? '启用' : '停用' }}
-        </el-tag>
-      </template>
-      <template #toolCount="{ row }">
-        <el-button link type="primary" @click="openTools(row)">
-          {{ row.toolCount }} 个<span v-if="Number(row.enabledToolCount) < Number(row.toolCount)" class="cell-muted">
-            （启用 {{ row.enabledToolCount }}）</span>
-        </el-button>
-      </template>
-      <template #lastSync="{ row }">
-        <template v-if="row.lastSyncTime">
-          <el-tag :type="row.lastSyncStatus === 'SUCCESS' ? 'success' : 'danger'" size="small">
-            {{ row.lastSyncStatus === 'SUCCESS' ? '成功' : '失败' }}
-          </el-tag>
-          <div class="cell-desc">{{ row.lastSyncTime }}</div>
-          <el-tooltip v-if="row.lastSyncError" :content="row.lastSyncError" placement="top">
-            <div class="cell-desc cell-error">{{ row.lastSyncError }}</div>
-          </el-tooltip>
+      <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
+        <template #name="{ row }">
+          <div class="cell-strong">{{ row.name }}</div>
+          <div v-if="row.description" class="cell-desc">{{ row.description }}</div>
         </template>
-        <span v-else class="cell-muted">尚未同步</span>
-      </template>
-      <template #actions="{ row }">
-        <el-button link type="primary" :loading="testingId === row.id" @click="handleTest(row)">测试</el-button>
-        <el-button link type="primary" :loading="syncingId === row.id" @click="handleSync(row)">同步</el-button>
-        <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-        <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
-      </template>
-    </HifyTable>
+        <template #endpointUrl="{ row }">
+          <span class="mono-text cell-truncate" :title="row.endpointUrl">
+            {{ row.endpointUrl }}
+          </span>
+          <div class="cell-desc">{{ transportLabel(row.transport) }}</div>
+        </template>
+        <template #authType="{ row }">
+          <span v-if="row.authType === 'NONE'" class="cell-text muted">无认证</span>
+          <span v-else class="cell-text">{{ row.authHeaderName || '认证头' }}</span>
+        </template>
+        <template #status="{ row }">
+          <span class="status" :class="{ off: row.status !== 'ENABLED' }">
+            <span class="dot"></span>
+            {{ row.status === 'ENABLED' ? '启用' : '停用' }}
+          </span>
+        </template>
+        <template #toolCount="{ row }">
+          <Button variant="ghost" size="sm" class="h-7 px-2" @click="openTools(row)">
+            {{ row.toolCount }} 个
+            <span
+              v-if="Number(row.enabledToolCount) < Number(row.toolCount)"
+              class="cell-muted"
+            >
+              启用 {{ row.enabledToolCount }}
+            </span>
+          </Button>
+        </template>
+        <template #lastSync="{ row }">
+          <template v-if="row.lastSyncTime">
+            <span class="status" :class="{ failed: row.lastSyncStatus !== 'SUCCESS' }">
+              <span class="dot"></span>
+              {{ row.lastSyncStatus === 'SUCCESS' ? '成功' : '失败' }}
+            </span>
+            <div class="cell-desc mono-text">{{ formatTime(row.lastSyncTime) }}</div>
+            <Tooltip v-if="row.lastSyncError">
+              <TooltipTrigger as-child>
+                <div class="cell-desc cell-error">{{ row.lastSyncError }}</div>
+              </TooltipTrigger>
+              <TooltipContent class="max-w-80 break-all">{{ row.lastSyncError }}</TooltipContent>
+            </Tooltip>
+          </template>
+          <span v-else class="cell-text muted">尚未同步</span>
+        </template>
+        <template #actions="{ row }">
+          <div class="row-actions">
+            <Button variant="ghost" size="sm" class="h-7 px-2" @click="openTools(row)">
+              工具
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <Button variant="ghost" size="icon-sm" aria-label="更多操作">
+                  <Loader2
+                    v-if="testingId === row.id || syncingId === row.id"
+                    class="size-4 animate-spin"
+                  />
+                  <MoreHorizontalIcon v-else class="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="w-36">
+                <DropdownMenuItem
+                  :disabled="testingId === row.id"
+                  @select="handleTest(row)"
+                >
+                  测试连接
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  :disabled="syncingId === row.id"
+                  @select="handleSync(row)"
+                >
+                  同步工具
+                </DropdownMenuItem>
+                <DropdownMenuItem @select="openEdit(row)">编辑</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" @select="handleDelete(row)">
+                  <Trash2 class="size-4" />
+                  删除
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </template>
+      </HifyTable>
+    </div>
   </div>
 
   <!-- 新建 / 编辑 -->
@@ -77,52 +139,78 @@
     :on-submit="onSubmit"
   >
     <template #default="{ model }">
-      <el-form-item label="名称" prop="name">
-        <el-input v-model="model.name" placeholder="如「内部工单系统」" maxlength="64" />
-      </el-form-item>
-      <el-form-item label="用途说明" prop="description">
-        <el-input v-model="model.description" placeholder="选填，说明这个服务器提供什么工具" maxlength="512" />
-      </el-form-item>
-      <el-form-item label="端点地址" prop="endpointUrl">
-        <el-input v-model="model.endpointUrl" placeholder="http://10.0.0.8:8000/mcp" maxlength="512" />
+      <HifyFormItem label="名称" prop="name">
+        <Input v-model="model.name" placeholder="如「内部工单系统」" maxlength="64" />
+      </HifyFormItem>
+      <HifyFormItem label="用途说明" prop="description">
+        <Input
+          v-model="model.description"
+          placeholder="选填，说明这个服务器提供什么工具"
+          maxlength="512"
+        />
+      </HifyFormItem>
+      <HifyFormItem label="端点地址" prop="endpointUrl">
+        <Input v-model="model.endpointUrl" placeholder="http://10.0.0.8:8000/mcp" maxlength="512" />
         <div class="form-hint">MCP 服务器的 HTTP 端点。只支持远程 HTTP，不支持 stdio 类本地服务器。</div>
-      </el-form-item>
-      <el-form-item label="传输方式" prop="transport">
-        <el-select v-model="model.transport" style="width: 100%">
-          <el-option value="STREAMABLE_HTTP" label="Streamable HTTP（2025-03-26 起，推荐）" />
-          <!-- 老版握手（GET 建流 → 读 endpoint 事件 → 响应从流上回来）尚未实现，选它会被后端拒绝，
-               所以直接禁用，避免选得出来却用不了 -->
-          <el-option value="HTTP_SSE" label="HTTP + SSE（老版 2024-11-05，暂不支持）" disabled />
-        </el-select>
+      </HifyFormItem>
+      <HifyFormItem label="传输方式" prop="transport">
+        <Select v-model="model.transport">
+          <SelectTrigger class="w-full">
+            <SelectValue placeholder="选择传输方式" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="STREAMABLE_HTTP">
+              Streamable HTTP（2025-03-26 起，推荐）
+            </SelectItem>
+            <!-- 老版握手（GET 建流 → 读 endpoint 事件 → 响应从流上回来）尚未实现，选它会被后端拒绝，
+                 所以直接禁用，避免选得出来却用不了 -->
+            <SelectItem value="HTTP_SSE" disabled>
+              HTTP + SSE（老版 2024-11-05，暂不支持）
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <div class="form-hint">当前只支持 Streamable HTTP（POST 到端点）。老版 HTTP+SSE 传输尚未实现。</div>
-      </el-form-item>
-      <el-form-item label="认证方式" prop="authType">
-        <el-select v-model="model.authType" style="width: 100%">
-          <el-option value="NONE" label="无认证" />
-          <el-option value="HEADER" label="固定请求头" />
-        </el-select>
-      </el-form-item>
+      </HifyFormItem>
+      <HifyFormItem label="认证方式" prop="authType">
+        <Select v-model="model.authType">
+          <SelectTrigger class="w-full">
+            <SelectValue placeholder="选择认证方式" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="NONE">无认证</SelectItem>
+            <SelectItem value="HEADER">固定请求头</SelectItem>
+          </SelectContent>
+        </Select>
+      </HifyFormItem>
       <template v-if="model.authType === 'HEADER'">
-        <el-form-item label="认证头名称" prop="authHeaderName">
-          <el-input v-model="model.authHeaderName" placeholder="Authorization 或 X-Api-Key" maxlength="128" />
-        </el-form-item>
-        <el-form-item label="认证头取值" prop="authHeaderValue">
-          <el-input
+        <HifyFormItem label="认证头名称" prop="authHeaderName">
+          <Input
+            v-model="model.authHeaderName"
+            placeholder="Authorization 或 X-Api-Key"
+            maxlength="128"
+          />
+        </HifyFormItem>
+        <HifyFormItem label="认证头取值" prop="authHeaderValue">
+          <Input
             v-model="model.authHeaderValue"
             type="password"
-            show-password
             :placeholder="editingId && hasStoredAuth ? '留空 = 不修改已保存的值' : '如 Bearer sk-xxxx'"
             maxlength="1024"
           />
           <div class="form-hint">
             取值经 AES-256-GCM 加密落库，保存后任何接口都不再回显（包括编辑页）。
           </div>
-        </el-form-item>
+        </HifyFormItem>
       </template>
-      <el-form-item label="状态" prop="status">
-        <el-switch v-model="model.status" active-value="ENABLED" inactive-value="DISABLED" />
-        <span class="form-hint-inline">停用后其下所有工具都无法被工作流调用。</span>
-      </el-form-item>
+      <HifyFormItem label="状态" prop="status">
+        <div class="form-inline">
+          <Switch
+            :model-value="model.status === 'ENABLED'"
+            @update:model-value="(v: boolean) => (model.status = v ? 'ENABLED' : 'DISABLED')"
+          />
+          <span class="form-hint-inline">停用后其下所有工具都无法被工作流调用。</span>
+        </div>
+      </HifyFormItem>
     </template>
   </HifyFormDialog>
 
@@ -131,12 +219,31 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import type { FormRules } from 'element-plus'
+import { computed, ref, watch } from 'vue'
+import { Loader2, MoreHorizontalIcon, Search, Trash2, X } from '@lucide/vue'
+import type { FormRules } from '@/components/hify-form/context'
 import PageHeader from '@/components/PageHeader.vue'
 import HifyTable from '@/components/HifyTable.vue'
 import HifyFormDialog from '@/components/HifyFormDialog.vue'
-import TextOverflow from '@/components/TextOverflow.vue'
+import HifyFormItem from '@/components/hify-form/HifyFormItem.vue'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import McpToolDrawer from './components/McpToolDrawer.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { notifySuccess, notifyWarning } from '@/utils/notify'
@@ -169,30 +276,42 @@ interface McpToolDrawerExpose {
 }
 
 const columns = [
-  { label: '名称', prop: 'name', slot: 'name', minWidth: 180 },
+  { label: '名称', prop: 'name', slot: 'name', minWidth: 170 },
   { label: '端点', prop: 'endpointUrl', slot: 'endpointUrl', minWidth: 220 },
-  { label: '认证', prop: 'authType', slot: 'authType', width: 140 },
-  { label: '状态', prop: 'status', slot: 'status', width: 80 },
-  { label: '工具', prop: 'toolCount', slot: 'toolCount', width: 130 },
-  { label: '上次同步', prop: 'lastSync', slot: 'lastSync', width: 180 },
-  { label: '操作', prop: 'actions', slot: 'actions', width: 220 },
+  { label: '认证', prop: 'authType', slot: 'authType', width: 120 },
+  { label: '状态', prop: 'status', slot: 'status', width: 84 },
+  { label: '工具', prop: 'toolCount', slot: 'toolCount', width: 120 },
+  { label: '上次同步', prop: 'lastSync', slot: 'lastSync', width: 160 },
+  { label: '操作', prop: 'actions', slot: 'actions', width: 92 },
 ]
 
 // 搜索 / 筛选
 const keyword = ref('')
-const statusFilter = ref<McpStatus | ''>('')
+const statusFilter = ref<McpStatus | 'ALL'>('ALL')
 
 function fetchPage(params: PageQuery): Promise<PageResult<McpServer>> {
   const query: McpServerQuery = {
     ...params,
     keyword: keyword.value || undefined,
-    status: statusFilter.value || undefined,
+    status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
   }
   return getMcpServerPage(query)
 }
 
 function handleSearch() {
   tableRef.value?.search()
+}
+
+function clearKeyword() {
+  keyword.value = ''
+  handleSearch()
+}
+
+watch(statusFilter, handleSearch)
+
+function formatTime(value?: string): string {
+  if (!value) return '—'
+  return value.slice(0, 16).replace('T', ' ').slice(5)
 }
 
 // 新建 / 编辑
@@ -354,34 +473,144 @@ async function handleDelete(row: McpServer) {
 </script>
 
 <style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--topbar-height) - var(--spacing-page) * 2);
+}
+
+.page-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-panel :deep(.hify-table) {
+  flex: 1;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  margin-bottom: var(--spacing-gap);
+  padding: var(--space-3) var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .toolbar-keyword {
+  position: relative;
   width: 240px;
+}
+
+.toolbar-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-4);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.toolbar-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-4);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.toolbar-clear:hover {
+  color: var(--color-text-2);
 }
 
 .toolbar-status {
   width: 160px;
 }
 
-.cell-name {
-  font-weight: 500;
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.cell-strong {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--color-text-1);
+}
+
+.cell-text {
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+
+.cell-text.muted,
+.cell-muted {
+  color: var(--color-text-3);
+  font-size: 11.5px;
+}
+
+.mono-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
+}
+
+.cell-truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cell-desc {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 12px;
   line-height: 1.5;
   margin-top: 2px;
 }
 
-.cell-muted {
-  color: var(--el-text-color-secondary);
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
+}
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.off {
+  color: var(--color-text-3);
+}
+
+.status.off .dot {
+  background: var(--color-neutral-400);
+}
+
+.status.failed {
+  color: var(--color-text-3);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
 }
 
 .cell-error {
@@ -389,18 +618,25 @@ async function handleDelete(row: McpServer) {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  color: var(--el-color-danger);
+  color: var(--color-danger);
+}
+
+.form-inline {
+  display: flex;
+  align-items: center;
+  width: 100%;
 }
 
 .form-hint {
-  color: var(--el-text-color-secondary);
+  width: 100%;
+  color: var(--color-text-3);
   font-size: 12px;
   line-height: 1.5;
   margin-top: 4px;
 }
 
 .form-hint-inline {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 12px;
   margin-left: var(--space-3);
 }

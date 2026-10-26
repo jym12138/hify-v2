@@ -1,12 +1,9 @@
 <template>
   <div class="mcp-params">
-    <el-alert
-      v-if="!tool"
-      type="info"
-      :closable="false"
-      show-icon
-      title="先选好服务器与工具，这里会按工具的入参 Schema 生成表单。"
-    />
+    <Alert v-if="!tool">
+      <Info class="size-4" />
+      <AlertTitle>先选好服务器与工具，这里会按工具的入参 Schema 生成表单。</AlertTitle>
+    </Alert>
 
     <template v-else>
       <div class="tool-head">
@@ -15,78 +12,74 @@
       </div>
       <p v-if="tool.description" class="tool-desc">{{ tool.description }}</p>
 
-      <el-alert
-        v-if="!fields.length"
-        type="info"
-        :closable="false"
-        show-icon
-        title="该工具不需要入参。"
-      />
+      <Alert v-if="!fields.length">
+        <Info class="size-4" />
+        <AlertTitle>该工具不需要入参。</AlertTitle>
+      </Alert>
 
-      <el-form v-else label-position="top" size="small" class="param-form">
-        <el-form-item v-for="field in fields" :key="field.name">
-          <template #label>
-            <span class="param-label">
-              <span class="param-name">{{ field.name }}</span>
-              <el-tag size="small" type="info" effect="plain">{{ field.typeLabel }}</el-tag>
-              <el-tag v-if="field.required" size="small" type="danger" effect="plain">必填</el-tag>
-              <VariablePicker
-                :upstream-nodes="upstreamNodes"
-                @insert="(text) => insertVar(field, text)"
-              />
-            </span>
-          </template>
+      <div v-else class="param-form">
+        <div v-for="(field, index) in fields" :key="field.name" class="param-field">
+          <div class="param-label">
+            <span class="param-name">{{ field.name }}</span>
+            <Badge variant="outline">{{ field.typeLabel }}</Badge>
+            <Badge v-if="field.required" variant="destructive">必填</Badge>
+            <VariablePicker
+              :upstream-nodes="upstreamNodes"
+              @insert="(text) => insertVar(field, text)"
+            />
+          </div>
 
           <!-- 嵌套结构：退化成 JSON 文本域，不做子表单 -->
-          <el-input
+          <Textarea
             v-if="controlOf(field) === 'json'"
             :model-value="textOf(field)"
-            type="textarea"
-            :rows="4"
             :placeholder="JSON_PLACEHOLDER"
-            @change="(value: string) => setValue(field.name, value)"
+            class="min-h-24 font-mono text-xs"
+            @change="(event: Event) => setValue(field.name, inputValue(event))"
           />
 
-          <!-- 数字：值被写成变量表达式时退化成文本框（el-input-number 塞不下 {{ }}） -->
-          <el-input-number
+          <!-- 数字：值被写成变量表达式时退化成文本框（数字框塞不下 {{ }}） -->
+          <HifyNumberInput
             v-else-if="controlOf(field) === 'number'"
             :model-value="numberOf(field.name)"
-            :controls="false"
             :placeholder="NUMBER_PLACEHOLDER"
-            style="width: 100%"
-            @change="(value: number | undefined) => setValue(field.name, value)"
+            class="w-full"
+            @change="(value) => setValue(field.name, value)"
           />
 
           <!-- 布尔：同上，表达式态退化成文本框 -->
-          <el-switch
+          <Switch
             v-else-if="controlOf(field) === 'switch'"
             :model-value="valueOf(field.name) === true"
-            @change="(value: boolean | string | number) => setValue(field.name, value)"
+            @update:model-value="(value: boolean) => setValue(field.name, value)"
           />
 
-          <el-select
-            v-else-if="controlOf(field) === 'select'"
-            :model-value="textOf(field)"
-            filterable
-            allow-create
-            default-first-option
-            :placeholder="field.options?.length ? '选择或输入' : '输入取值'"
-            style="width: 100%"
-            @change="(value: string) => setValue(field.name, value)"
-          >
-            <el-option v-for="opt in field.options ?? []" :key="opt" :value="opt" :label="opt" />
-          </el-select>
+          <!--
+            枚举：原生 datalist 而不是 Select，保留 el-select 的 allow-create 能力——
+            枚举值之外仍可手输任意值（比如粘贴一个表达式）。
+          -->
+          <template v-else-if="controlOf(field) === 'select'">
+            <Input
+              :model-value="textOf(field)"
+              :list="datalistId(index)"
+              :placeholder="field.options?.length ? '选择或输入' : '输入取值'"
+              @change="(event: Event) => setValue(field.name, inputValue(event))"
+            />
+            <datalist :id="datalistId(index)">
+              <option v-for="opt in field.options ?? []" :key="opt" :value="opt" />
+            </datalist>
+          </template>
 
-          <el-input
+          <Input
             v-else
             :model-value="textOf(field)"
             :placeholder="TEXT_PLACEHOLDER"
-            @change="(value: string) => setValue(field.name, value)"
+            @change="(event: Event) => setValue(field.name, inputValue(event))"
           />
 
           <div v-if="field.description" class="param-desc">{{ field.description }}</div>
-        </el-form-item>
-      </el-form>
+        </div>
+      </div>
 
       <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
       <div v-pre class="param-tip">
@@ -99,8 +92,15 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { Info } from '@lucide/vue'
 import type { WorkflowNodeType } from '@/api/workflow'
 import type { McpTool } from '@/api/mcp'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
+import HifyNumberInput from '@/components/hify-form/HifyNumberInput.vue'
 import VariablePicker from './VariablePicker.vue'
 
 /**
@@ -115,8 +115,11 @@ import VariablePicker from './VariablePicker.vue'
  *       值以字符串形式存进 arguments，由后端按 schema 解析——这正是
  *       {@code McpToolServiceImpl.normalizeArguments} 的约定。</li>
  *   <li><b>值已是变量表达式</b>（字符串且含 {@code {{ }}）时一律退化成文本框：
- *       el-input-number / el-switch 塞不下表达式，硬渲染会显示成空值、一改就把表达式抹掉。</li>
+ *       数字框 / 开关塞不下表达式，硬渲染会显示成空值、一改就把表达式抹掉。</li>
  * </ul>
+ *
+ * <p>所有控件都在 <b>change（失焦）</b> 时提交，不在每次输入时提交——父组件会把整份
+ * arguments 写回画布节点，逐字提交没必要。</p>
  */
 
 const props = defineProps<{
@@ -141,6 +144,17 @@ const TEXT_PLACEHOLDER = '文本，可写 {{inputs.question}} 引用变量'
 const NUMBER_PLACEHOLDER = '数字，如 5；也可写 {{inputs.count}}'
 const JSON_PLACEHOLDER = 'JSON，如 {"a": 1}；也可写 {{inputs.filters}}'
 
+/** 多个参数表单可能同页存在，datalist id 用实例前缀避免撞车 */
+const uid = Math.random().toString(36).slice(2, 8)
+
+function datalistId(index: number): string {
+  return `mcp-param-${uid}-${index}`
+}
+
+function inputValue(event: Event): string {
+  return (event.target as HTMLInputElement | HTMLTextAreaElement).value
+}
+
 // ---------------- schema → 字段 ----------------
 
 interface ParamField {
@@ -151,7 +165,7 @@ interface ParamField {
   typeLabel: string
   required: boolean
   description: string
-  /** 有 enum 时渲染下拉（allow-create，仍可填表达式） */
+  /** 有 enum 时渲染可输入的下拉（仍可填任意值） */
   options: string[] | null
   /** 嵌套结构 → JSON 文本域 */
   complex: boolean
@@ -262,7 +276,7 @@ function controlOf(field: ParamField): ControlKind {
  * 插入变量引用。
  *
  * <p>追加而不是按光标插入：参数值绝大多数就是「整串一个引用」，且一个工具可能有十几个参数，
- * 为每个都维护 el-input ref 只为拿光标位置不划算（面板里的长文本字段才值得那么做）。
+ * 为每个都维护输入框 ref 只为拿光标位置不划算（面板里的长文本字段才值得那么做）。
  * 已有内容时补一个空格分隔，避免和前一段文本粘在一起。</p>
  */
 function insertVar(field: ParamField, text: string) {
@@ -285,64 +299,75 @@ function insertVar(field: ParamField, text: string) {
   align-items: baseline;
   gap: var(--space-2);
   padding-bottom: var(--space-2);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .tool-name {
   font-family: var(--font-mono, monospace);
   font-size: 13px;
   font-weight: var(--font-weight-semibold);
-  color: var(--el-text-color-primary);
+  color: var(--color-text-1);
 }
 
 .tool-title {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .tool-desc {
   margin: var(--space-2) 0 0;
   font-size: 12px;
   line-height: 1.6;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .param-form {
-  padding-top: var(--space-2);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
 }
 
-/* 表单标签右侧挂类型徽标与变量选择器 */
+.param-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* 字段标签：名称 + 类型徽标 + 变量选择器 */
 .param-label {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-1);
+  font-size: 12px;
   line-height: 1.4;
+  color: var(--color-text-2);
 }
 
 .param-name {
   font-family: var(--font-mono, monospace);
+  color: var(--color-text-1);
   word-break: break-all;
 }
 
 .param-desc {
   width: 100%;
-  margin-top: 2px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .param-tip {
   margin-top: var(--space-2);
   font-size: 12px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .param-tip code {
   padding: 0 3px;
-  background: var(--el-fill-color-light);
+  background: var(--color-bg-secondary);
   border-radius: 3px;
 }
 </style>

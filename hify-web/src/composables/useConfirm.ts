@@ -1,4 +1,4 @@
-import { ElMessageBox } from 'element-plus'
+import { openConfirm } from '@/composables/confirm'
 import { notifySuccess } from '@/utils/notify'
 
 export interface ConfirmOptions {
@@ -35,15 +35,14 @@ export function useConfirm(api: () => Promise<unknown>, options: ConfirmOptions 
   } = options
 
   return async (): Promise<boolean> => {
-    try {
-      await ElMessageBox.confirm(message, title, {
-        confirmButtonText,
-        cancelButtonText,
-        type,
-      })
-    } catch {
-      return false // 用户取消
-    }
+    const confirmed = await openConfirm({
+      message,
+      title,
+      confirmButtonText,
+      cancelButtonText,
+      type,
+    })
+    if (!confirmed) return false // 用户取消
 
     try {
       await api()

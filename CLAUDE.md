@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 | 层 | 选型 |
 |---|---|
 | 后端 | Spring Boot 3.x + JDK 21、MyBatis-Plus（用 `mybatis-plus-spring-boot3-starter`）、sa-token（鉴权）、LLM 外部 API（OpenAI 兼容协议）、Apache Commons、Lombok |
-| 前端 | Vue3 + TypeScript + Element Plus；工作流画布用 LogicFlow（或 Vue Flow） |
+| 前端 | Vue3 + TypeScript + **shadcn-vue（Reka UI）+ Tailwind CSS v4**；工作流画布用 LogicFlow |
 | 数据库 | PostgreSQL + **pgvector 扩展**（向量检索内置，不单独部署向量库） |
 | 缓存 | Redis（会话、对话历史、SSE 状态、限流） |
 | 监控 | Spring Boot Actuator + 结构化 JSON 日志 + 每次调用贯穿全链路的 `trace_id` |
@@ -52,7 +52,7 @@ hify-v2/
 │   ├── hify-module-chat/          # 对话
 │   ├── hify-module-cost/          # 成本/用量
 │   └── hify-module-audit/         # 审计日志
-├── hify-web/                      # 前端 Vue3 + TS + Element Plus + LogicFlow
+├── hify-web/                      # 前端 Vue3 + TS + shadcn-vue + Tailwind v4 + LogicFlow
 └── docs/                          # 设计/接口文档
 ```
 
@@ -144,7 +144,8 @@ java -jar hify-app/target/hify-app-0.1.0-SNAPSHOT.jar
 ```
 
 - 可执行 jar 由 `hify-app` 的 `spring-boot-maven-plugin` `repackage` 生成（该 goal 已由 `spring-boot-starter-parent` 绑定到 package 阶段，子模块勿重复声明）；启动类约定 `com.hify.HifyApplication`（`@SpringBootApplication(scanBasePackages="com.hify")`）。
-- 前端 `hify-web/` 为独立 npm 工程，构建命令待前端脚手架建立后补充。
+- 前端 `hify-web/` 为独立 npm 工程（Vite）：`npm run dev` 开发（默认 5173，`/api` 代理到 8080）、`npm run type-check` 类型检查、`npm run build` 生产构建。
+- UI 组件：通用控件在 `src/components/ui/`（shadcn-vue 生成，勿手改业务逻辑），表单弹窗/数字输入/多选等业务封装在 `src/components/hify-form/`。
 
 ### 已验证
 

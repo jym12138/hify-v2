@@ -86,7 +86,7 @@ function onClick(event: MouseEvent) {
 }
 
 .md-body :deep(a) {
-  color: var(--el-color-primary);
+  color: var(--color-primary);
   text-decoration: none;
 }
 
@@ -108,8 +108,8 @@ function onClick(event: MouseEvent) {
   margin: 0 1px;
   padding: 0 3px;
   border-radius: var(--radius-xs, 4px);
-  background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  background: var(--color-primary-subtle);
+  color: var(--color-primary-subtle-foreground);
   font-size: 0.75em;
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
@@ -118,7 +118,7 @@ function onClick(event: MouseEvent) {
 }
 
 .md-body :deep(.cite-ref:hover) {
-  background: var(--el-color-primary-light-7);
+  background: var(--color-primary-border);
 }
 
 /* 行内代码 */

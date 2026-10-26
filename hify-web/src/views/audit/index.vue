@@ -1,65 +1,63 @@
 <template>
+  <div class="page">
   <PageHeader
     title="审计日志"
     description="写操作与登录事件的留痕。参数与结果已按字段黑名单脱敏（密码 / API Key / token 整体替换为 ***）。查询上限 90 天。"
   />
 
-  <div class="card">
-    <el-tabs v-model="activeTab">
+  <div class="panel page-panel">
+    <Tabs v-model="activeTab" class="flex-1 min-h-0 flex flex-col">
+      <!-- 下划线式 Tab：贴在面板顶部，与内容区共用一条 1px 分隔 -->
+      <TabsList variant="line" class="tab-strip">
+        <TabsTrigger value="operation">操作日志</TabsTrigger>
+        <TabsTrigger value="login">登录日志</TabsTrigger>
+      </TabsList>
+
       <!-- ================= 操作日志 ================= -->
-      <el-tab-pane label="操作日志" name="operation">
+      <TabsContent value="operation">
         <div class="toolbar">
-          <el-date-picker
-            v-model="opDateRange"
-            type="daterange"
-            unlink-panels
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            :clearable="false"
-            class="toolbar-range"
-          />
-          <el-select
-            v-model="opUserFilter"
-            placeholder="全部用户"
-            clearable
-            filterable
-            class="toolbar-select"
-          >
-            <el-option
-              v-for="user in userOptions"
-              :key="user.id"
-              :value="user.id"
-              :label="userLabel(user)"
-            />
-          </el-select>
-          <el-select
-            v-model="opModuleFilter"
-            placeholder="全部模块"
-            clearable
-            class="toolbar-select"
-          >
-            <el-option
-              v-for="(label, key) in MODULE_LABEL"
-              :key="key"
-              :value="key"
-              :label="label"
-            />
-          </el-select>
-          <el-select
-            v-model="opStatusFilter"
-            placeholder="全部状态"
-            clearable
-            class="toolbar-status"
-          >
-            <el-option value="SUCCESS" label="成功" />
-            <el-option value="FAILED" label="失败" />
-          </el-select>
-          <el-button type="primary" @click="handleOpSearch">查询</el-button>
+          <Input v-model="opStartDate" type="date" class="range-input" />
+          <span class="range-sep">至</span>
+          <Input v-model="opEndDate" type="date" class="range-input" />
+          <Select v-model="opUserFilter">
+            <SelectTrigger class="toolbar-select">
+              <SelectValue placeholder="全部用户" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="ALL">全部用户</SelectItem>
+              <SelectItem v-for="user in userOptions" :key="user.id" :value="user.id">
+                {{ userLabel(user) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Select v-model="opModuleFilter">
+            <SelectTrigger class="toolbar-select">
+              <SelectValue placeholder="全部模块" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="ALL">全部模块</SelectItem>
+              <SelectItem v-for="(label, key) in MODULE_LABEL" :key="key" :value="key">
+                {{ label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <Select v-model="opStatusFilter">
+            <SelectTrigger class="toolbar-status">
+              <SelectValue placeholder="全部状态" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="ALL">全部状态</SelectItem>
+              <SelectItem value="SUCCESS">成功</SelectItem>
+              <SelectItem value="FAILED">失败</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button @click="handleOpSearch">查询</Button>
         </div>
 
         <HifyTable ref="opTableRef" :columns="opColumns" :api="fetchOperationPage">
+          <template #opTime="{ row }">
+            <span class="mono">{{ formatTime(row.createTime) }}</span>
+          </template>
           <template #operator="{ row }">
             {{ row.username ?? (row.userId ? `id=${row.userId}` : '—') }}
           </template>
@@ -78,55 +76,53 @@
             <span v-else>—</span>
           </template>
           <template #opStatus="{ row }">
-            <el-tag :type="STATUS_TAG[row.status] ?? 'info'" effect="light">
+            <span class="status" :class="{ failed: row.status !== 'SUCCESS' }">
+              <span class="dot"></span>
               {{ STATUS_LABEL[row.status] ?? row.status }}
-            </el-tag>
+            </span>
           </template>
           <template #latency="{ row }">
-            {{ row.latencyMs === null ? '—' : `${row.latencyMs}ms` }}
+            <span class="mono">
+              {{ row.latencyMs === null ? '—' : `${row.latencyMs}ms` }}
+            </span>
           </template>
         </HifyTable>
-      </el-tab-pane>
+      </TabsContent>
 
       <!-- ================= 登录日志 ================= -->
-      <el-tab-pane label="登录日志" name="login">
+      <TabsContent value="login">
         <div class="toolbar">
-          <el-date-picker
-            v-model="loginDateRange"
-            type="daterange"
-            unlink-panels
-            range-separator="至"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            value-format="YYYY-MM-DD"
-            :clearable="false"
-            class="toolbar-range"
-          />
-          <el-input
+          <Input v-model="loginStartDate" type="date" class="range-input" />
+          <span class="range-sep">至</span>
+          <Input v-model="loginEndDate" type="date" class="range-input" />
+          <Input
             v-model="loginUsername"
             placeholder="用户名（模糊）"
-            clearable
             class="toolbar-username"
             @keyup.enter="handleLoginSearch"
-            @clear="handleLoginSearch"
           />
-          <el-select
-            v-model="loginStatusFilter"
-            placeholder="全部状态"
-            clearable
-            class="toolbar-status"
-          >
-            <el-option value="SUCCESS" label="成功" />
-            <el-option value="FAILED" label="失败" />
-          </el-select>
-          <el-button type="primary" @click="handleLoginSearch">查询</el-button>
+          <Select v-model="loginStatusFilter">
+            <SelectTrigger class="toolbar-status">
+              <SelectValue placeholder="全部状态" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="ALL">全部状态</SelectItem>
+              <SelectItem value="SUCCESS">成功</SelectItem>
+              <SelectItem value="FAILED">失败</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button @click="handleLoginSearch">查询</Button>
         </div>
 
         <HifyTable ref="loginTableRef" :columns="loginColumns" :api="fetchLoginPage">
+          <template #loginTime="{ row }">
+            <span class="mono">{{ formatTime(row.createTime) }}</span>
+          </template>
           <template #loginStatus="{ row }">
-            <el-tag :type="STATUS_TAG[row.status] ?? 'info'" effect="light">
+            <span class="status" :class="{ failed: row.status !== 'SUCCESS' }">
+              <span class="dot"></span>
               {{ STATUS_LABEL[row.status] ?? row.status }}
-            </el-tag>
+            </span>
           </template>
           <template #loginType="{ row }">
             {{ row.loginType === 'PASSWORD' ? '密码' : row.loginType }}
@@ -140,8 +136,9 @@
             <span v-else>—</span>
           </template>
         </HifyTable>
-      </el-tab-pane>
-    </el-tabs>
+      </TabsContent>
+    </Tabs>
+  </div>
   </div>
 </template>
 
@@ -150,11 +147,20 @@ import { onMounted, ref } from 'vue'
 import PageHeader from '@/components/PageHeader.vue'
 import HifyTable from '@/components/HifyTable.vue'
 import TextOverflow from '@/components/TextOverflow.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getUserPage, type User } from '@/api/system/user'
 import {
   MODULE_LABEL,
   STATUS_LABEL,
-  STATUS_TAG,
   getLoginLogPage,
   getOperationLogPage,
   type LoginLogQuery,
@@ -177,6 +183,11 @@ interface HifyTableExpose {
 // ---------------- 通用 ----------------
 
 const activeTab = ref<'operation' | 'login'>('operation')
+
+function formatTime(value?: string): string {
+  if (!value) return '—'
+  return value.slice(0, 16).replace('T', ' ').slice(5)
+}
 
 /** 默认近 7 天（含今天） */
 function defaultRange(): [string, string] {
@@ -217,23 +228,24 @@ onMounted(async () => {
 const opTableRef = ref<HifyTableExpose>()
 
 const initialOpRange = defaultRange()
-const opDateRange = ref<[string, string] | null>([...initialOpRange])
 const appliedOpRange = ref<[string, string]>([...initialOpRange])
-const opUserFilter = ref('')
-const opModuleFilter = ref('')
-const opStatusFilter = ref('')
+const opStartDate = ref(initialOpRange[0])
+const opEndDate = ref(initialOpRange[1])
+const opUserFilter = ref('ALL')
+const opModuleFilter = ref('ALL')
+const opStatusFilter = ref('ALL')
 
 const opColumns = [
-  { label: '时间', prop: 'createTime', width: 165 },
-  { label: '操作人', prop: 'operator', slot: 'operator', width: 130 },
-  { label: '模块', prop: 'module', slot: 'module', width: 100 },
-  { label: '动作', prop: 'action', minWidth: 170 },
-  { label: '请求', prop: 'request', slot: 'request', minWidth: 230 },
-  { label: '参数（脱敏）', prop: 'params', slot: 'params', minWidth: 160 },
-  { label: '结果', prop: 'opResult', slot: 'opResult', minWidth: 130 },
-  { label: '状态', prop: 'opStatus', slot: 'opStatus', width: 80 },
-  { label: 'IP', prop: 'ip', width: 120 },
-  { label: '耗时', prop: 'latency', slot: 'latency', width: 90, align: 'right' },
+  { label: '时间', prop: 'createTime', slot: 'opTime', width: 112 },
+  { label: '操作人', prop: 'operator', slot: 'operator', width: 92 },
+  { label: '模块', prop: 'module', slot: 'module', width: 68 },
+  { label: '动作', prop: 'action', width: 110 },
+  { label: '请求', prop: 'request', slot: 'request', width: 190 },
+  { label: '参数（脱敏）', prop: 'params', slot: 'params', width: 150 },
+  { label: '结果', prop: 'opResult', slot: 'opResult', width: 130 },
+  { label: '状态', prop: 'opStatus', slot: 'opStatus', width: 72 },
+  { label: 'IP', prop: 'ip', width: 104 },
+  { label: '耗时', prop: 'latency', slot: 'latency', width: 72 },
 ]
 
 function fetchOperationPage(params: PageQuery): Promise<PageResult<any>> {
@@ -251,16 +263,19 @@ function toOperationQuery(
     pageSize: params.pageSize,
     startDate,
     endDate,
-    userId: opUserFilter.value || undefined,
-    module: opModuleFilter.value || undefined,
-    status: opStatusFilter.value || undefined,
+    userId: opUserFilter.value === 'ALL' ? undefined : opUserFilter.value,
+    module: opModuleFilter.value === 'ALL' ? undefined : opModuleFilter.value,
+    status: opStatusFilter.value === 'ALL' ? undefined : opStatusFilter.value,
   }
 }
 
 function handleOpSearch() {
-  const range = opDateRange.value ?? defaultRange()
-  opDateRange.value = range
-  appliedOpRange.value = range
+  const [start, end] = opStartDate.value && opEndDate.value
+    ? [opStartDate.value, opEndDate.value]
+    : defaultRange()
+  opStartDate.value = start
+  opEndDate.value = end
+  appliedOpRange.value = [start, end]
   opTableRef.value?.search()
 }
 
@@ -269,13 +284,14 @@ function handleOpSearch() {
 const loginTableRef = ref<HifyTableExpose>()
 
 const initialLoginRange = defaultRange()
-const loginDateRange = ref<[string, string] | null>([...initialLoginRange])
 const appliedLoginRange = ref<[string, string]>([...initialLoginRange])
+const loginStartDate = ref(initialLoginRange[0])
+const loginEndDate = ref(initialLoginRange[1])
 const loginUsername = ref('')
-const loginStatusFilter = ref('')
+const loginStatusFilter = ref('ALL')
 
 const loginColumns = [
-  { label: '时间', prop: 'createTime', width: 165 },
+  { label: '时间', prop: 'createTime', slot: 'loginTime', width: 120 },
   { label: '用户名', prop: 'username', width: 130 },
   { label: '方式', prop: 'loginType', slot: 'loginType', width: 80 },
   { label: '状态', prop: 'loginStatus', slot: 'loginStatus', width: 80 },
@@ -296,29 +312,83 @@ function toLoginQuery(params: PageQuery, startDate: string, endDate: string): Lo
     startDate,
     endDate,
     username: loginUsername.value || undefined,
-    status: loginStatusFilter.value || undefined,
+    status: loginStatusFilter.value === 'ALL' ? undefined : loginStatusFilter.value,
   }
 }
 
 function handleLoginSearch() {
-  const range = loginDateRange.value ?? defaultRange()
-  loginDateRange.value = range
-  appliedLoginRange.value = range
+  const [start, end] = loginStartDate.value && loginEndDate.value
+    ? [loginStartDate.value, loginEndDate.value]
+    : defaultRange()
+  loginStartDate.value = start
+  loginEndDate.value = end
+  appliedLoginRange.value = [start, end]
   loginTableRef.value?.search()
 }
 </script>
 
 <style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+}
+
+.tab-strip {
+  align-self: stretch;
+  justify-content: flex-start;
+  height: 44px;
+  padding: 0 var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
+  gap: var(--space-5);
+}
+
+.page-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-panel :deep([data-slot='tabs']) {
+  flex: 1;
+  min-height: 0;
+}
+
+.page-panel :deep([data-slot='tabs-content']) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-panel :deep(.hify-table) {
+  flex: 1;
+}
+
+/* 审计列多且内容长，用固定布局让单元格按配置宽度收敛，超出部分截断 */
+.page-panel :deep([data-slot='table']) {
+  table-layout: fixed;
+}
+
+.page-panel :deep([data-slot='table-cell']) {
+  overflow: hidden;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
   margin-bottom: var(--spacing-gap);
-  flex-wrap: wrap;
 }
 
-.toolbar-range {
-  width: 260px;
+.range-input {
+  width: 140px;
+}
+
+.range-sep {
+  color: var(--color-text-3);
+  font-size: 13px;
 }
 
 .toolbar-select {
@@ -334,8 +404,41 @@ function handleLoginSearch() {
 }
 
 .req-line {
+  display: block;
+  overflow: hidden;
   font-family: var(--font-mono, monospace);
-  font-size: 12px;
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mono {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
+}
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.failed {
+  color: var(--color-text-3);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
 }
 </style>

@@ -1,72 +1,115 @@
 <template>
-  <PageHeader>
-    <template #actions>
-      <el-button type="primary" @click="openCreate">新建工作流</el-button>
-    </template>
-  </PageHeader>
+  <div class="page">
+    <PageHeader>
+      <template #actions>
+        <Button @click="openCreate">新建工作流</Button>
+      </template>
+    </PageHeader>
 
-  <div class="card">
+    <div class="panel page-panel">
     <!-- 搜索 / 筛选栏 -->
     <div class="toolbar">
-      <el-select
-        v-model="appFilter"
-        placeholder="全部应用"
-        clearable
-        filterable
-        class="toolbar-app"
-        @change="handleSearch"
-      >
-        <el-option v-for="app in apps" :key="app.id" :value="app.id" :label="app.name" />
-      </el-select>
-      <el-input
-        v-model="keyword"
-        placeholder="搜索工作流名称"
-        clearable
-        class="toolbar-keyword"
-        @keyup.enter="handleSearch"
-        @clear="handleSearch"
-      />
-      <el-select v-model="statusFilter" placeholder="全部状态" clearable class="toolbar-status">
-        <el-option
-          v-for="(label, value) in DEFINITION_STATUS_LABEL"
-          :key="value"
-          :value="value"
-          :label="label"
+      <Select v-model="appFilter">
+        <SelectTrigger class="toolbar-app">
+          <SelectValue placeholder="全部应用" />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value="ALL">全部应用</SelectItem>
+          <SelectItem v-for="app in apps" :key="app.id" :value="app.id">
+            {{ app.name }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
+
+      <div class="toolbar-keyword">
+        <Search class="toolbar-search-icon" />
+        <Input
+          v-model="keyword"
+          placeholder="搜索工作流名称"
+          class="h-8 pl-8 pr-8"
+          @keyup.enter="handleSearch"
         />
-      </el-select>
-      <el-button @click="handleSearch">搜索</el-button>
+        <button
+          v-if="keyword"
+          type="button"
+          class="toolbar-clear"
+          aria-label="清空搜索"
+          @click="clearKeyword"
+        >
+          <X class="size-3.5" />
+        </button>
+      </div>
+
+      <Select v-model="statusFilter">
+        <SelectTrigger class="toolbar-status">
+          <SelectValue placeholder="全部状态" />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          <SelectItem value="ALL">全部状态</SelectItem>
+          <SelectItem
+            v-for="(label, value) in DEFINITION_STATUS_LABEL"
+            :key="value"
+            :value="value"
+          >
+            {{ label }}
+          </SelectItem>
+        </SelectContent>
+      </Select>
     </div>
 
-    <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
-      <template #appName="{ row }">
-        <el-tag v-if="appName(row.appId)" size="small" type="info">{{ appName(row.appId) }}</el-tag>
-        <span v-else class="text-secondary">应用已删除</span>
-      </template>
-      <template #version="{ row }">
-        <span class="text-secondary">v{{ row.version }}</span>
-      </template>
-      <template #status="{ row }">
-        <el-tag size="small" :type="DEFINITION_STATUS_TAG[row.status as WorkflowDefinitionStatus]">
-          {{ DEFINITION_STATUS_LABEL[row.status as WorkflowDefinitionStatus] || row.status }}
-        </el-tag>
-      </template>
-      <template #actions="{ row }">
-        <el-button link type="primary" @click="goCanvas(row)">编排</el-button>
-        <el-button link type="primary" @click="goHistory(row)">运行历史</el-button>
-        <el-button
-          v-if="row.status === 'DRAFT'"
-          link
-          type="success"
-          @click="handlePublish(row, 'PUBLISHED')"
-        >
-          发布
-        </el-button>
-        <el-button v-else link type="warning" @click="handlePublish(row, 'DRAFT')">
-          转为草稿
-        </el-button>
-        <el-button link type="danger" @click="handleDelete(row)">删除</el-button>
-      </template>
-    </HifyTable>
+      <HifyTable ref="tableRef" :columns="columns" :api="fetchPage">
+        <template #name="{ row }">
+          <span class="cell-strong">{{ row.name }}</span>
+        </template>
+        <template #appName="{ row }">
+          <span v-if="appName(row.appId)" class="cell-text">{{ appName(row.appId) }}</span>
+          <span v-else class="unbound">应用已删除</span>
+        </template>
+        <template #version="{ row }">
+          <span class="mono-text">v{{ row.version }}</span>
+        </template>
+        <template #status="{ row }">
+          <span class="status" :class="{ draft: row.status !== 'PUBLISHED' }">
+            <span class="dot"></span>
+            {{ DEFINITION_STATUS_LABEL[row.status as WorkflowDefinitionStatus] || row.status }}
+          </span>
+        </template>
+        <template #updateTime="{ row }">
+          <span class="mono-text">{{ formatTime(row.updateTime) }}</span>
+        </template>
+        <template #actions="{ row }">
+          <div class="row-actions">
+            <Button variant="ghost" size="sm" class="h-7 px-2" @click="goCanvas(row)">
+              编排
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <Button variant="ghost" size="icon-sm" aria-label="更多操作">
+                  <MoreHorizontalIcon class="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" class="w-36">
+                <DropdownMenuItem @select="goHistory(row)">运行历史</DropdownMenuItem>
+                <DropdownMenuItem
+                  v-if="row.status === 'DRAFT'"
+                  @select="handlePublish(row, 'PUBLISHED')"
+                >
+                  发布
+                </DropdownMenuItem>
+                <DropdownMenuItem v-else @select="handlePublish(row, 'DRAFT')">
+                  转为草稿
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" @select="handleDelete(row)">
+                  <Trash2 class="size-4" />
+                  删除
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </template>
+      </HifyTable>
+    </div>
   </div>
 
   <!-- 新建弹窗：只填归属应用与名称，画布在详情页编排 -->
@@ -80,40 +123,57 @@
     :on-submit="onSubmit"
   >
     <template #default="{ model }">
-      <el-form-item label="归属应用" prop="appId">
-        <el-select
-          v-model="model.appId"
-          placeholder="选择工作流所属的应用"
-          filterable
-          style="width: 100%"
-        >
-          <el-option v-for="app in apps" :key="app.id" :value="app.id" :label="app.name">
-            <span>{{ app.name }}</span>
-            <span class="option-code">{{ app.appCode }}</span>
-          </el-option>
-        </el-select>
+      <HifyFormItem label="归属应用" prop="appId">
+        <Select v-model="model.appId">
+          <SelectTrigger class="w-full">
+            <SelectValue placeholder="选择工作流所属的应用" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem v-for="app in apps" :key="app.id" :value="app.id">
+              <span>{{ app.name }}</span>
+              <span class="option-code">{{ app.appCode }}</span>
+            </SelectItem>
+          </SelectContent>
+        </Select>
         <div class="form-tip">工作流挂在应用下，供该应用编排流程时使用。</div>
-      </el-form-item>
-      <el-form-item label="名称" prop="name">
-        <el-input v-model="model.name" placeholder="如「文档问答流程」" maxlength="128" />
-      </el-form-item>
+      </HifyFormItem>
+      <HifyFormItem label="名称" prop="name">
+        <Input v-model="model.name" placeholder="如「文档问答流程」" maxlength="128" />
+      </HifyFormItem>
     </template>
   </HifyFormDialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import type { FormRules } from 'element-plus'
+import { MoreHorizontalIcon, Search, Trash2, X } from '@lucide/vue'
+import type { FormRules } from '@/components/hify-form/context'
 import PageHeader from '@/components/PageHeader.vue'
 import HifyTable from '@/components/HifyTable.vue'
 import HifyFormDialog from '@/components/HifyFormDialog.vue'
+import HifyFormItem from '@/components/hify-form/HifyFormItem.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useConfirm } from '@/composables/useConfirm'
 import { notifySuccess } from '@/utils/notify'
 import { getAppPage, type App } from '@/api/system/app'
 import {
   DEFINITION_STATUS_LABEL,
-  DEFINITION_STATUS_TAG,
   createWorkflowDefinition,
   deleteWorkflowDefinition,
   getWorkflowDefinitionPage,
@@ -137,32 +197,46 @@ const router = useRouter()
 const tableRef = ref<HifyTableExpose>()
 
 const columns = [
-  { label: '名称', prop: 'name', minWidth: 200 },
+  { label: '名称', prop: 'name', slot: 'name', minWidth: 200 },
   { label: '归属应用', prop: 'appId', slot: 'appName', minWidth: 150 },
-  { label: '版本', prop: 'version', slot: 'version', width: 80 },
-  { label: '状态', prop: 'status', slot: 'status', width: 90 },
-  { label: '更新时间', prop: 'updateTime', width: 170 },
-  { label: '操作', prop: 'actions', slot: 'actions', width: 260 },
+  { label: '版本', prop: 'version', slot: 'version', width: 76 },
+  { label: '状态', prop: 'status', slot: 'status', width: 84 },
+  { label: '更新时间', prop: 'updateTime', slot: 'updateTime', width: 140 },
+  { label: '操作', prop: 'actions', slot: 'actions', width: 92 },
 ]
 
 // ---------------- 搜索 / 筛选 ----------------
 
 const keyword = ref('')
-const statusFilter = ref<WorkflowDefinitionStatus | ''>('')
-const appFilter = ref('')
+const statusFilter = ref<WorkflowDefinitionStatus | 'ALL'>('ALL')
+/** 应用筛选用 'ALL' 哨兵：shadcn Select 没有 clearable */
+const appFilter = ref<string>('ALL')
 
 function fetchPage(params: PageQuery): Promise<PageResult<WorkflowDefinition>> {
   const query: WorkflowDefinitionQuery = {
     ...params,
-    appId: appFilter.value || undefined,
+    appId: appFilter.value === 'ALL' ? undefined : appFilter.value,
     keyword: keyword.value || undefined,
-    status: statusFilter.value || undefined,
+    status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
   }
   return getWorkflowDefinitionPage(query)
 }
 
 function handleSearch() {
   tableRef.value?.search()
+}
+
+function clearKeyword() {
+  keyword.value = ''
+  handleSearch()
+}
+
+watch(statusFilter, handleSearch)
+watch(appFilter, handleSearch)
+
+function formatTime(value?: string): string {
+  if (!value) return '—'
+  return value.slice(0, 16).replace('T', ' ').slice(5)
 }
 
 // ---------------- 应用下拉（同时用于列表里的归属应用展示） ----------------
@@ -199,7 +273,12 @@ const formRules = computed<FormRules>(() => ({
 function openCreate() {
   dlgRef.value?.open({
     // 列表已按应用筛选时，默认沿用该应用；只有一个应用时直接选中
-    appId: appFilter.value || (apps.value.length === 1 ? apps.value[0].id : ''),
+    appId:
+      appFilter.value !== 'ALL'
+        ? appFilter.value
+        : apps.value.length === 1
+          ? apps.value[0].id
+          : '',
     name: '',
   })
 }
@@ -245,11 +324,30 @@ async function handleDelete(row: WorkflowDefinition) {
 </script>
 
 <style scoped>
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--topbar-height) - var(--spacing-page) * 2);
+}
+
+.page-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.page-panel :deep(.hify-table) {
+  flex: 1;
+}
+
 .toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  margin-bottom: var(--spacing-gap);
+  padding: var(--space-3) var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .toolbar-app {
@@ -257,28 +355,106 @@ async function handleDelete(row: WorkflowDefinition) {
 }
 
 .toolbar-keyword {
+  position: relative;
   width: 220px;
+}
+
+.toolbar-search-icon {
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-4);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.toolbar-clear {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  z-index: 1;
+  display: inline-flex;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--color-text-4);
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.toolbar-clear:hover {
+  color: var(--color-text-2);
 }
 
 .toolbar-status {
   width: 140px;
 }
 
-.text-secondary {
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.cell-strong {
+  font-size: 13.5px;
+  font-weight: 550;
+  color: var(--color-text-1);
+}
+
+.cell-text {
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+
+.mono-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 11.5px;
+  color: var(--color-text-2);
+}
+
+.unbound {
+  font-size: 12.5px;
+  color: var(--color-warning-subtle-foreground);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
+}
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.draft {
+  color: var(--color-text-3);
+}
+
+.status.draft .dot {
+  background: var(--color-neutral-400);
 }
 
 .option-code {
-  float: right;
-  color: var(--el-text-color-secondary);
+  margin-left: auto;
+  color: var(--color-text-3);
   font-size: 12px;
 }
 
 .form-tip {
   width: 100%;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   line-height: 1.5;
 }
 </style>

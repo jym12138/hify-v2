@@ -6,24 +6,26 @@
           <span class="panel-dot" :style="{ background: meta.color }" />
           {{ meta.label }}
         </div>
-        <el-tag size="small" effect="plain">{{ node.id }}</el-tag>
+        <Badge variant="outline">{{ node.id }}</Badge>
       </div>
 
-      <el-form label-position="top" size="small" class="panel-form">
-        <el-form-item label="节点名称">
-          <el-input
+      <div class="panel-form">
+        <div class="panel-field">
+          <div class="panel-label">节点名称</div>
+          <Input
             v-model="label"
             maxlength="64"
             placeholder="显示在画布上的文字"
             @change="commitText"
           />
-        </el-form-item>
+        </div>
 
         <!-- 开始 / 结束：MVP 无可配项 -->
         <template v-if="node.type === 'start' || node.type === 'end'">
-          <el-alert type="info" :closable="false" show-icon>
-            <template #title>{{ meta.description }}</template>
-          </el-alert>
+          <Alert class="alert-info">
+            <Info class="size-4" />
+            <AlertTitle>{{ meta.description }}</AlertTitle>
+          </Alert>
           <div class="panel-tip">
             运行时的入参 / 出参结构由执行引擎定义，接口落地后再补这里的表单。
           </div>
@@ -31,98 +33,91 @@
 
         <!-- LLM -->
         <template v-else-if="node.type === 'llm'">
-          <el-form-item label="模型">
-            <el-select
-              v-model="draft.modelId"
-              placeholder="选择对话模型"
-              filterable
-              style="width: 100%"
-              @change="commit"
-            >
-              <el-option v-for="m in modelOptions" :key="m.id" :value="m.id" :label="m.name">
-                <span>{{ m.name }}</span>
-                <span class="option-sub">{{ m.modelName }}</span>
-              </el-option>
-            </el-select>
+          <div class="panel-field">
+            <div class="panel-label">模型</div>
+            <Select v-model="draft.modelId" @update:model-value="commit">
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="选择对话模型" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem v-for="m in modelOptions" :key="m.id" :value="m.id">
+                  <span>{{ m.name }}</span>
+                  <span class="option-sub">{{ m.modelName }}</span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <div v-if="!modelOptions.length" class="panel-tip warn">
               暂无启用的对话模型，请先到「模型接入」新增 CHAT 类型模型。
             </div>
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                提示词
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('prompt', text)"
-                />
-              </span>
-            </template>
-            <el-input
+          </div>
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>提示词</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('prompt', text)"
+              />
+            </div>
+            <Textarea
               :ref="bindInput('prompt')"
               v-model="draft.prompt"
-              type="textarea"
-              :rows="8"
+              class="min-h-[168px]"
               placeholder="用 {{outputs['kb_1'].text}} 引用上游节点输出"
               @change="commit"
             />
-          </el-form-item>
+          </div>
           <div class="panel-tip">引用上游变量：<code>{{ OUTPUT_REF_EXAMPLE }}</code></div>
         </template>
 
         <!-- 知识检索 -->
         <template v-else-if="node.type === 'knowledge_retrieval'">
-          <el-form-item label="知识库">
-            <el-select
-              v-model="draft.kbIds"
-              multiple
-              filterable
+          <div class="panel-field">
+            <div class="panel-label">知识库</div>
+            <HifyMultiSelect
+              :model-value="draft.kbIds ?? []"
+              :options="kbOptions.map((kb) => ({ value: kb.id, label: kb.name }))"
               placeholder="选择一个或多个知识库"
-              style="width: 100%"
-              @change="commit"
-            >
-              <el-option v-for="kb in kbOptions" :key="kb.id" :value="kb.id" :label="kb.name" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                检索内容
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('query', text)"
-                />
-              </span>
-            </template>
-            <el-input
+              @update:model-value="commitKbIds"
+            />
+          </div>
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>检索内容</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('query', text)"
+              />
+            </div>
+            <Textarea
               :ref="bindInput('query')"
               v-model="draft.query"
-              type="textarea"
-              :rows="3"
+              class="min-h-20"
               placeholder="留空则用用户提问；也可写 {{inputs.question}} 引用变量"
               @change="commit"
             />
-          </el-form-item>
-          <el-form-item label="Top-K">
-            <el-input-number
+          </div>
+          <div class="panel-field">
+            <div class="panel-label">Top-K</div>
+            <HifyNumberInput
               v-model="draft.topK"
               :min="1"
               :max="20"
-              style="width: 100%"
+              class="w-full"
               @change="commit"
             />
-          </el-form-item>
-          <el-form-item label="相似度阈值">
-            <el-input-number
+          </div>
+          <div class="panel-field">
+            <div class="panel-label">相似度阈值</div>
+            <HifyNumberInput
               v-model="draft.threshold"
               :min="0"
               :max="1"
               :step="0.05"
               :precision="2"
-              style="width: 100%"
+              class="w-full"
               @change="commit"
             />
-          </el-form-item>
+          </div>
         </template>
 
         <!-- 条件分支 -->
@@ -130,42 +125,49 @@
           <div class="case-list">
             <div v-for="(item, index) in cases" :key="index" class="case-item">
               <div class="case-head">
-                <el-input
+                <Input
                   v-model="item.label"
-                  size="small"
                   maxlength="32"
                   placeholder="分支名"
+                  class="h-7 flex-1"
                   @change="commitCases"
                 />
-                <el-button
+                <Button
                   v-if="!isDefaultCase(item)"
-                  link
-                  type="danger"
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  class="h-auto shrink-0 p-0 text-destructive"
                   @click="removeCase(index)"
                 >
                   删除
-                </el-button>
+                </Button>
               </div>
-              <el-input
-                :ref="bindInput(`case-${index}`)"
-                v-model="item.expression"
-                size="small"
-                :disabled="isDefaultCase(item)"
-                placeholder="如 {{outputs['llm_1'].text}} = code，或 #{inputs.score > 60}"
-                @change="commitCases"
-              >
-                <template #suffix>
-                  <VariablePicker
-                    :upstream-nodes="upstreamNodes"
-                    @insert="(text) => insertCaseExpression(index, text)"
-                  />
-                </template>
-              </el-input>
+              <div class="case-expr">
+                <Input
+                  :ref="bindInput(`case-${index}`)"
+                  v-model="item.expression"
+                  class="h-7 flex-1 font-mono text-xs"
+                  :disabled="isDefaultCase(item)"
+                  placeholder="如 {{outputs['llm_1'].text}} = code，或 #{inputs.score > 60}"
+                  @change="commitCases"
+                />
+                <VariablePicker
+                  :upstream-nodes="upstreamNodes"
+                  @insert="(text) => insertCaseExpression(index, text)"
+                />
+              </div>
             </div>
           </div>
-          <el-button link type="primary" class="case-add" @click="addCase">
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            class="mt-2 h-auto self-start p-0"
+            @click="addCase"
+          >
             + 添加分支
-          </el-button>
+          </Button>
           <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
           <div v-pre class="panel-tip">
             条件两种写法：文本比较 <code>{{outputs['llm_1'].text}} = code</code>（也可用
@@ -176,127 +178,147 @@
 
         <!-- 变量聚合 -->
         <template v-else-if="node.type === 'aggregate'">
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                聚合模板
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('template', text)"
-                />
-              </span>
-            </template>
-            <el-input
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>聚合模板</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('template', text)"
+              />
+            </div>
+            <Textarea
               :ref="bindInput('template')"
               v-model="draft.template"
-              type="textarea"
-              :rows="8"
+              class="min-h-[168px]"
               placeholder="把上游输出拼成文本，如：&#10;背景：{{outputs['kb_1'].text}}&#10;问题：{{inputs.question}}"
               @change="commit"
             />
-          </el-form-item>
+          </div>
         </template>
 
         <!-- HTTP 请求 -->
         <template v-else-if="node.type === 'http'">
-          <el-form-item label="请求方法">
-            <el-select v-model="draft.method" style="width: 100%" @change="commit">
-              <el-option v-for="m in HTTP_METHODS" :key="m" :value="m" :label="m" />
-            </el-select>
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                URL
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('url', text)"
-                />
-              </span>
-            </template>
-            <el-input
+          <div class="panel-field">
+            <div class="panel-label">请求方法</div>
+            <Select v-model="draft.method" @update:model-value="commit">
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="选择请求方法" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem v-for="m in HTTP_METHODS" :key="m" :value="m">{{ m }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>URL</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('url', text)"
+              />
+            </div>
+            <Input
               :ref="bindInput('url')"
               v-model="draft.url"
               placeholder="https://..."
               @change="commit"
             />
-          </el-form-item>
-          <el-form-item label="请求头">
+          </div>
+          <div class="panel-field">
+            <div class="panel-label">请求头</div>
             <div class="header-list">
               <div v-for="(row, index) in headers" :key="index" class="header-item">
-                <el-input v-model="row.key" size="small" placeholder="Key" @change="commitHeaders" />
-                <el-input
-                  v-model="row.value"
-                  size="small"
-                  placeholder="Value"
+                <Input
+                  v-model="row.key"
+                  placeholder="Key"
+                  class="h-7"
                   @change="commitHeaders"
                 />
-                <el-button link type="danger" @click="removeHeader(index)">删除</el-button>
+                <Input
+                  v-model="row.value"
+                  placeholder="Value"
+                  class="h-7"
+                  @change="commitHeaders"
+                />
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  class="h-auto shrink-0 p-0 text-destructive"
+                  @click="removeHeader(index)"
+                >
+                  删除
+                </Button>
               </div>
             </div>
-            <el-button link type="primary" @click="addHeader">+ 添加请求头</el-button>
-          </el-form-item>
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                请求体
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('body', text)"
-                />
-              </span>
-            </template>
-            <el-input
+            <Button
+              type="button"
+              variant="link"
+              size="sm"
+              class="h-auto self-start p-0"
+              @click="addHeader"
+            >
+              + 添加请求头
+            </Button>
+          </div>
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>请求体</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('body', text)"
+              />
+            </div>
+            <Textarea
               :ref="bindInput('body')"
               v-model="draft.body"
-              type="textarea"
-              :rows="5"
+              class="min-h-[120px] font-mono text-xs"
               placeholder="JSON 字符串，可写 {{inputs.question}} 引用变量"
               @change="commit"
             />
-          </el-form-item>
+          </div>
         </template>
 
         <!-- MCP 工具 -->
         <template v-else-if="node.type === 'mcp'">
-          <el-form-item label="MCP 服务器">
-            <el-select
-              v-model="draft.serverId"
-              placeholder="选择服务器"
-              filterable
-              style="width: 100%"
-              @change="commitServer"
-            >
-              <el-option v-for="s in mcpServers" :key="s.id" :value="s.id" :label="s.name">
-                <span>{{ s.name }}</span>
-                <span v-if="s.status !== 'ENABLED'" class="option-sub">已停用</span>
-              </el-option>
-            </el-select>
+          <div class="panel-field">
+            <div class="panel-label">MCP 服务器</div>
+            <Select v-model="draft.serverId" @update:model-value="commitServer">
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="选择服务器" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem v-for="s in mcpServers" :key="s.id" :value="s.id">
+                  <span>{{ s.name }}</span>
+                  <span v-if="s.status !== 'ENABLED'" class="option-sub">已停用</span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <div v-if="!mcpServers.length" class="panel-tip warn">
               还没有接入 MCP 服务器，请先到「MCP 服务」新增并同步工具。
             </div>
-          </el-form-item>
+          </div>
 
-          <el-form-item label="工具">
-            <el-select
+          <div class="panel-field">
+            <div class="panel-label">
+              工具
+              <Loader2 v-if="toolLoading" class="size-3.5 animate-spin" />
+            </div>
+            <Select
               v-model="draft.toolName"
-              :loading="toolLoading"
               :disabled="!draft.serverId"
-              placeholder="选择工具"
-              filterable
-              style="width: 100%"
-              @change="commitTool"
+              @update:model-value="commitTool"
             >
-              <el-option
-                v-for="t in toolOptions"
-                :key="t.toolName"
-                :value="t.toolName"
-                :label="t.toolName"
-              >
-                <span>{{ t.toolName }}</span>
-                <span v-if="t.title" class="option-sub">{{ t.title }}</span>
-              </el-option>
-            </el-select>
+              <SelectTrigger class="w-full">
+                <SelectValue placeholder="选择工具" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem v-for="t in toolOptions" :key="t.toolName" :value="t.toolName">
+                  <span>{{ t.toolName }}</span>
+                  <span v-if="t.title" class="option-sub">{{ t.title }}</span>
+                </SelectItem>
+              </SelectContent>
+            </Select>
             <div
               v-if="draft.serverId && !toolLoading && !toolOptions.length"
               class="panel-tip warn"
@@ -307,7 +329,7 @@
               已配置的工具「{{ draft.toolName }}」不在清单里（被删除或被屏蔽），运行时会报 9005，
               请重新选择。
             </div>
-          </el-form-item>
+          </div>
 
           <McpToolParamsForm
             :tool="currentTool"
@@ -316,11 +338,12 @@
             @change="commitArguments"
           />
 
-          <el-alert type="info" :closable="false" show-icon class="mcp-alert">
-            <template #title>
+          <Alert>
+            <Info class="size-4" />
+            <AlertTitle>
               工具报错（isError）算<b>正常输出</b>、不算节点失败，用条件分支读 isError 自行路由。
-            </template>
-          </el-alert>
+            </AlertTitle>
+          </Alert>
           <div class="panel-tip">
             节点输出：<code>text</code>（文本结果拼接）、<code>structured</code>（结构化结果）、
             <code>isError</code>。
@@ -329,46 +352,51 @@
 
         <!-- 代码执行 -->
         <template v-else-if="node.type === 'code'">
-          <el-form-item>
-            <template #label>
-              <span class="label-with-picker">
-                表达式
-                <VariablePicker
-                  :upstream-nodes="upstreamNodes"
-                  @insert="(text) => insertSimple('expression', text)"
-                />
-              </span>
-            </template>
-            <el-input
+          <div class="panel-field">
+            <div class="panel-label label-with-picker">
+              <span>表达式</span>
+              <VariablePicker
+                :upstream-nodes="upstreamNodes"
+                @insert="(text) => insertSimple('expression', text)"
+              />
+            </div>
+            <Textarea
               :ref="bindInput('expression')"
               v-model="draft.expression"
-              type="textarea"
-              :rows="8"
+              class="min-h-[168px] font-mono text-xs"
               placeholder="如 {{outputs['llm_1'].text}}.substring(0, 100)"
               @change="commit"
             />
-          </el-form-item>
-          <el-alert type="warning" :closable="false" show-icon>
-            <template #title>
-              MVP 不执行任意代码，只支持 SpEL 表达式（tech-solutions §2.10）。
-            </template>
-          </el-alert>
+          </div>
+          <Alert class="alert-warning">
+            <TriangleAlert class="size-4" />
+            <AlertTitle>MVP 不执行任意代码，只支持 SpEL 表达式（tech-solutions §2.10）。</AlertTitle>
+          </Alert>
         </template>
-      </el-form>
+      </div>
 
       <div class="panel-footer">
-        <el-button link type="danger" @click="emit('remove')">删除节点</el-button>
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          class="h-auto p-0 text-destructive"
+          @click="emit('remove')"
+        >
+          删除节点
+        </Button>
       </div>
     </template>
 
     <div v-else class="panel-empty">
-      <el-empty description="点击画布上的节点编辑配置" :image-size="70" />
+      <HifyEmpty description="点击画布上的节点编辑配置" />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { Info, Loader2, TriangleAlert } from '@lucide/vue'
 import type { ChatModelOption } from '@/api/system/app'
 import type { KnowledgeBase } from '@/api/knowledge'
 import { getEnabledMcpTools, type McpServerOption, type McpTool } from '@/api/mcp'
@@ -378,6 +406,21 @@ import type {
   WorkflowNodeConfig,
   WorkflowNodeType,
 } from '@/api/workflow'
+import HifyEmpty from '@/components/HifyEmpty.vue'
+import HifyMultiSelect from '@/components/hify-form/HifyMultiSelect.vue'
+import HifyNumberInput from '@/components/hify-form/HifyNumberInput.vue'
+import { Alert, AlertTitle } from '@/components/ui/alert'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Textarea } from '@/components/ui/textarea'
 import { NODE_TYPE_META, nodeTextOf } from '../nodeMeta'
 import McpToolParamsForm from './McpToolParamsForm.vue'
 import VariablePicker from './VariablePicker.vue'
@@ -454,25 +497,25 @@ function commitText() {
   emit('update', { text: label.value })
 }
 
-// ---------------- 变量选择器 ----------------
-
-/**
- * ElInput 实例的最小结构。
- *
- * <p>不用 element-plus 导出的 `InputInstance`：这里只用到底层 DOM 与 focus，
- * 自己声明结构能少一个对库内部类型的依赖，也不会因为库升级改类型名而挂。</p>
- */
-interface InputInstance {
-  input?: HTMLInputElement
-  textarea?: HTMLTextAreaElement
-  focus: () => void
+/** 多选知识库：整份数组写回（HifyMultiSelect 不就地改数组） */
+function commitKbIds(next: string[]) {
+  draft.value.kbIds = next
+  commit()
 }
 
-/** 字段标识 → ElInput 实例。变量插入要靠它拿光标位置（ElInput 没暴露 selection API） */
-const inputRefs = new Map<string, InputInstance>()
+// ---------------- 变量选择器 ----------------
+
+/** 能承载光标的原生输入元素（shadcn Input / Textarea 的根节点） */
+type TextControl = HTMLInputElement | HTMLTextAreaElement
+
+/** 字段标识 → 原生输入元素。变量插入要靠它拿光标位置 */
+const inputRefs = new Map<string, TextControl>()
 
 /**
- * 生成 el-input 的 :ref 回调。
+ * 生成输入框的 :ref 回调。
+ *
+ * <p>shadcn 的 Input / Textarea 是组件，模板 ref 拿到的是组件实例，真正的输入元素在 `$el`；
+ * 这里两种形态都接住，父组件不用关心。</p>
  *
  * <p>只在拿到实例时写入、拿到 null 时<b>不删</b>：这个回调每次渲染都是新函数，Vue 会先拿
  * null 调旧函数再拿实例调新函数；若 null 时也删，就会把刚设好的实例又抹掉（顺序不保证）。
@@ -480,7 +523,14 @@ const inputRefs = new Map<string, InputInstance>()
  */
 function bindInput(key: string) {
   return (el: unknown) => {
-    if (el) inputRefs.set(key, el as InputInstance)
+    if (!el) return
+    const node =
+      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement
+        ? el
+        : ((el as { $el?: unknown }).$el as unknown)
+    if (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) {
+      inputRefs.set(key, node)
+    }
   }
 }
 
@@ -493,7 +543,7 @@ function bindInput(key: string) {
  * @param fallback 拿不到 DOM 时的当前值（正常路径下用不到，仅作兜底，避免把字段清空）
  */
 function insertInto(key: string, text: string, fallback: string, apply: (next: string) => void) {
-  const dom = inputRefs.get(key)?.textarea ?? inputRefs.get(key)?.input
+  const dom = inputRefs.get(key)
   const current = dom?.value ?? fallback
   const start = dom?.selectionStart ?? current.length
   const end = dom?.selectionEnd ?? current.length
@@ -503,11 +553,10 @@ function insertInto(key: string, text: string, fallback: string, apply: (next: s
   // 光标落到插入内容之后。必须等 v-model 把新值刷进 DOM 再设，
   // 否则会被随后的渲染用旧位置覆盖回去。
   nextTick(() => {
-    const instance = inputRefs.get(key)
-    const target = instance?.textarea ?? instance?.input
-    if (!target || !instance) return
+    const target = inputRefs.get(key)
+    if (!target) return
     const caret = start + text.length
-    instance.focus()
+    target.focus()
     target.setSelectionRange(caret, caret)
   })
 }
@@ -649,7 +698,7 @@ function commitArguments(args: Record<string, unknown>) {
   justify-content: space-between;
   gap: var(--space-2);
   padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .panel-title {
@@ -658,7 +707,7 @@ function commitArguments(args: Record<string, unknown>) {
   gap: 6px;
   font-size: 14px;
   font-weight: var(--font-weight-semibold);
-  color: var(--el-text-color-primary);
+  color: var(--color-text-1);
 }
 
 .panel-dot {
@@ -668,7 +717,26 @@ function commitArguments(args: Record<string, unknown>) {
 }
 
 .panel-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   padding-top: var(--space-3);
+}
+
+.panel-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.panel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: var(--font-weight-medium, 500);
+  line-height: 1.4;
+  color: var(--color-text-2);
 }
 
 .panel-tip {
@@ -676,7 +744,7 @@ function commitArguments(args: Record<string, unknown>) {
   margin-top: 4px;
   font-size: 12px;
   line-height: 1.5;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 /* 表单标签右侧挂变量选择器；行高比默认标签略大，靠 flex 对齐 */
@@ -687,23 +755,31 @@ function commitArguments(args: Record<string, unknown>) {
 }
 
 .panel-tip.warn {
-  color: var(--el-color-warning);
+  color: var(--color-warning);
 }
 
-.mcp-alert {
-  margin-bottom: var(--space-2);
+.alert-info {
+  border-color: transparent;
+  background: var(--color-info-subtle);
+  color: var(--color-info-subtle-foreground);
+}
+
+.alert-warning {
+  border-color: transparent;
+  background: var(--color-warning-subtle);
+  color: var(--color-warning-subtle-foreground);
 }
 
 .panel-tip code {
   padding: 0 3px;
-  background: var(--el-fill-color-light);
+  background: var(--color-bg-secondary);
   border-radius: 3px;
 }
 
 .panel-footer {
   margin-top: auto;
   padding-top: var(--space-3);
-  border-top: 1px solid var(--el-border-color-lighter);
+  border-top: 1px solid var(--color-border);
   text-align: right;
 }
 
@@ -726,7 +802,7 @@ function commitArguments(args: Record<string, unknown>) {
   flex-direction: column;
   gap: 4px;
   padding: var(--space-2);
-  background: var(--el-fill-color-lighter);
+  background: var(--color-bg-secondary);
   border-radius: 6px;
 }
 
@@ -736,8 +812,10 @@ function commitArguments(args: Record<string, unknown>) {
   gap: var(--space-2);
 }
 
-.case-add {
-  margin-top: var(--space-2);
+.case-expr {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .header-list {
@@ -753,9 +831,11 @@ function commitArguments(args: Record<string, unknown>) {
   gap: var(--space-2);
 }
 
+/* 下拉项里右对齐；触发器里的选中值不是 flex 布局，靠 padding 兜住间距 */
 .option-sub {
-  float: right;
-  color: var(--el-text-color-secondary);
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--color-text-3);
   font-size: 12px;
 }
 </style>

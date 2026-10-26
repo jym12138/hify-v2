@@ -1,70 +1,58 @@
 <template>
-  <PageHeader
-    title="成本用量"
-    description="按天预聚合的 token 用量与调用成本，附逐次调用明细。成本取自每次调用落库的价格快照。"
-  >
-    <template #actions>
-      <el-button :loading="dashboardLoading" @click="reloadAll">刷新</el-button>
-    </template>
-  </PageHeader>
+  <div class="page">
+    <PageHeader
+      title="成本用量"
+      description="按天预聚合的 token 用量与调用成本，附逐次调用明细。成本取自每次调用落库的价格快照。"
+    >
+      <template #actions>
+        <Button variant="outline" :disabled="dashboardLoading" @click="reloadAll">
+          <Loader2 v-if="dashboardLoading" class="size-4 animate-spin" />
+          刷新
+        </Button>
+      </template>
+    </PageHeader>
 
-  <!-- 筛选栏：区间 / 应用 / 模型，看板与明细共用这一组条件 -->
-  <div class="card">
-    <div class="toolbar">
-      <el-date-picker
-        v-model="dateRange"
-        type="daterange"
-        unlink-panels
-        range-separator="至"
-        start-placeholder="开始日期"
-        end-placeholder="结束日期"
-        value-format="YYYY-MM-DD"
-        :clearable="false"
-        class="toolbar-range"
-      />
-      <el-select
-        v-model="appFilter"
-        placeholder="全部应用"
-        clearable
-        filterable
-        class="toolbar-select"
-      >
-        <el-option
-          v-for="app in appOptions"
-          :key="app.id"
-          :value="app.id"
-          :label="app.name"
-        />
-      </el-select>
-      <el-select
-        v-model="modelFilter"
-        placeholder="全部模型"
-        clearable
-        filterable
-        class="toolbar-select"
-      >
-        <el-option
-          v-for="model in modelOptions"
-          :key="model.id"
-          :value="model.id"
-          :label="model.name"
-        />
-      </el-select>
-      <el-button type="primary" @click="handleSearch">查询</el-button>
-      <span class="toolbar-hint">
-        看板区间上限 366 天，明细上限 90 天；成本不含知识库向量化（embedding）调用，调用次数含失败
-      </span>
-    </div>
-  </div>
-
-  <!-- 总览：全部来自 cost_usage_stat 的预聚合结果 -->
-  <div v-loading="dashboardLoading" class="card stat-card">
-    <div class="stat-row">
-      <div class="stat-item">
-        <span class="stat-label">总成本</span>
-        <span class="stat-value stat-value-cost">{{ formatCost(overview?.totalCost) }}</span>
+    <!-- 筛选栏：区间 / 应用 / 模型，看板与明细共用这一组条件 -->
+    <div class="card filter-card">
+      <div class="filter-row">
+        <Input v-model="startDate" type="date" class="range-input" aria-label="开始日期" />
+        <span class="range-sep">至</span>
+        <Input v-model="endDate" type="date" class="range-input" aria-label="结束日期" />
+        <Select v-model="appFilter">
+          <SelectTrigger class="toolbar-select">
+            <SelectValue placeholder="全部应用" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="ALL">全部应用</SelectItem>
+            <SelectItem v-for="app in appOptions" :key="app.id" :value="app.id">{{ app.name }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select v-model="modelFilter">
+          <SelectTrigger class="toolbar-select">
+            <SelectValue placeholder="全部模型" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="ALL">全部模型</SelectItem>
+            <SelectItem v-for="model in modelOptions" :key="model.id" :value="model.id">
+              {{ model.name }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <Button @click="handleSearch">查询</Button>
       </div>
-      <div class="stat-item">
+      <p class="filter-note">
+        看板区间上限 366 天，明细上限 90 天；成本不含知识库向量化（embedding）调用，调用次数含失败
+      </p>
+    </div>
+
+    <!-- 总览：全部来自 cost_usage_stat 的预聚合结果 -->
+    <div class="stat-grid">
+      <div class="stat-card">
+        <span class="stat-label">总成本</span>
+        <span class="stat-value">{{ formatCost(overview?.totalCost) }}</span>
+        <span class="stat-sub">区间内全部调用</span>
+      </div>
+      <div class="stat-card">
         <span class="stat-label">总 tokens</span>
         <span class="stat-value">{{ formatNumber(overview?.totalTokens) }}</span>
         <span class="stat-sub">
@@ -72,189 +60,216 @@
           {{ formatNumber(overview?.completionTokens) }}
         </span>
       </div>
-      <div class="stat-item">
+      <div class="stat-card">
         <span class="stat-label">调用次数</span>
         <span class="stat-value">{{ formatNumber(overview?.callCount) }}</span>
         <span class="stat-sub">含失败与超时（不计 token）</span>
       </div>
-      <div class="stat-item">
+      <div class="stat-card">
         <span class="stat-label">活跃天数</span>
         <span class="stat-value">{{ formatNumber(overview?.activeDays) }}</span>
         <span class="stat-sub">区间内有调用的天数</span>
       </div>
     </div>
-  </div>
 
-  <!-- 每日趋势：后端已把区间内无数据的日子补成 0 行 -->
-  <div class="card">
-    <h3 class="card-title">每日趋势</h3>
-    <el-table :data="trend" size="small" max-height="340">
-      <el-table-column prop="statDate" label="日期" width="120" />
-      <el-table-column label="成本" min-width="200">
-        <template #default="{ row }">
-          <div class="cost-cell">
-            <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
-            <el-progress
-              :percentage="percent(row.totalCost, trendMaxCost)"
-              :stroke-width="6"
-              :show-text="false"
-            />
-          </div>
-        </template>
-      </el-table-column>
-      <el-table-column label="调用次数" width="100" align="right">
-        <template #default="{ row }">{{ formatNumber(row.callCount) }}</template>
-      </el-table-column>
-      <el-table-column label="输入 tokens" width="130" align="right">
-        <template #default="{ row }">{{ formatNumber(row.promptTokens) }}</template>
-      </el-table-column>
-      <el-table-column label="输出 tokens" width="130" align="right">
-        <template #default="{ row }">{{ formatNumber(row.completionTokens) }}</template>
-      </el-table-column>
-      <el-table-column label="合计 tokens" width="130" align="right">
-        <template #default="{ row }">{{ formatNumber(row.totalTokens) }}</template>
-      </el-table-column>
-      <template #empty>
-        <el-empty description="该区间没有调用记录" :image-size="80" />
-      </template>
-    </el-table>
-  </div>
-
-  <!-- 排行：按应用 / 按模型各一张，进度条按本表内最大值归一 -->
-  <div class="rank-grid">
-    <div class="card">
-      <h3 class="card-title">按应用</h3>
-      <el-table :data="byApp" size="small" max-height="340">
-        <el-table-column label="应用" min-width="140">
-          <template #default="{ row }">{{ appName(row.appId) }}</template>
-        </el-table-column>
-        <el-table-column label="成本" min-width="160">
-          <template #default="{ row }">
-            <div class="cost-cell">
-              <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
-              <el-progress
-                :percentage="percent(row.totalCost, appMaxCost)"
-                :stroke-width="6"
-                :show-text="false"
-              />
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="调用次数" width="100" align="right">
-          <template #default="{ row }">{{ formatNumber(row.callCount) }}</template>
-        </el-table-column>
-        <el-table-column label="tokens" width="110" align="right">
-          <template #default="{ row }">{{ formatNumber(row.totalTokens) }}</template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="该区间没有调用记录" :image-size="80" />
-        </template>
-      </el-table>
+    <!-- 每日趋势：后端已把区间内无数据的日子补成 0 行 -->
+    <div class="panel">
+      <div class="panel-heading">每日趋势</div>
+      <HifyEmpty v-if="!trend.length" description="该区间没有调用记录" />
+      <div v-else class="table-wrap">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead class="w-[120px]">日期</TableHead>
+              <TableHead class="min-w-[200px]">成本</TableHead>
+              <TableHead class="text-right">调用次数</TableHead>
+              <TableHead class="text-right">输入 tokens</TableHead>
+              <TableHead class="text-right">输出 tokens</TableHead>
+              <TableHead class="text-right">合计 tokens</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow v-for="row in trend" :key="row.statDate">
+              <TableCell>{{ row.statDate }}</TableCell>
+              <TableCell>
+                <div class="cost-cell">
+                  <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
+                  <Progress :model-value="percent(row.totalCost, trendMaxCost)" class="h-1.5" />
+                </div>
+              </TableCell>
+              <TableCell class="text-right">{{ formatNumber(row.callCount) }}</TableCell>
+              <TableCell class="text-right">{{ formatNumber(row.promptTokens) }}</TableCell>
+              <TableCell class="text-right">{{ formatNumber(row.completionTokens) }}</TableCell>
+              <TableCell class="text-right">{{ formatNumber(row.totalTokens) }}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
     </div>
 
-    <div class="card">
-      <h3 class="card-title">按模型</h3>
-      <el-table :data="byModel" size="small" max-height="340">
-        <el-table-column label="模型" min-width="140">
-          <template #default="{ row }">{{ modelName(row.modelId) }}</template>
-        </el-table-column>
-        <el-table-column label="成本" min-width="160">
-          <template #default="{ row }">
-            <div class="cost-cell">
-              <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
-              <el-progress
-                :percentage="percent(row.totalCost, modelMaxCost)"
-                :stroke-width="6"
-                :show-text="false"
-              />
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="调用次数" width="100" align="right">
-          <template #default="{ row }">{{ formatNumber(row.callCount) }}</template>
-        </el-table-column>
-        <el-table-column label="tokens" width="110" align="right">
-          <template #default="{ row }">{{ formatNumber(row.totalTokens) }}</template>
-        </el-table-column>
-        <template #empty>
-          <el-empty description="该区间没有调用记录" :image-size="80" />
-        </template>
-      </el-table>
-    </div>
-  </div>
+    <!-- 排行：按应用 / 按模型各一张，进度条按本表内最大值归一 -->
+    <div class="rank-grid">
+      <div class="panel">
+        <div class="panel-heading">按应用</div>
+        <HifyEmpty v-if="!byApp.length" description="该区间没有调用记录" />
+        <div v-else class="table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead class="min-w-[140px]">应用</TableHead>
+                <TableHead class="min-w-[160px]">成本</TableHead>
+                <TableHead class="text-right">调用次数</TableHead>
+                <TableHead class="text-right">tokens</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="row in byApp" :key="row.appId">
+                <TableCell>{{ appName(row.appId) }}</TableCell>
+                <TableCell>
+                  <div class="cost-cell">
+                    <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
+                    <Progress :model-value="percent(row.totalCost, appMaxCost)" class="h-1.5" />
+                  </div>
+                </TableCell>
+                <TableCell class="text-right">{{ formatNumber(row.callCount) }}</TableCell>
+                <TableCell class="text-right">{{ formatNumber(row.totalTokens) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
 
-  <!-- 明细：单表查 llm_call_log，必带时间范围（由 fetchCallLogPage 注入） -->
-  <div class="card">
-    <div class="toolbar">
-      <el-select
-        v-model="statusFilter"
-        placeholder="全部状态"
-        clearable
-        class="toolbar-status"
-      >
-        <el-option
-          v-for="(label, value) in CALL_STATUS_LABEL"
-          :key="value"
-          :value="value"
-          :label="label"
-        />
-      </el-select>
-      <el-button @click="handleSearch">查询</el-button>
-      <span class="toolbar-hint">
-        逐次调用记录；明细不记 user_id / 会话 / 节点，所以看得到「哪个应用调了哪个模型」，看不到「谁调的」
-      </span>
+      <div class="panel">
+        <div class="panel-heading">按模型</div>
+        <HifyEmpty v-if="!byModel.length" description="该区间没有调用记录" />
+        <div v-else class="table-wrap">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead class="min-w-[140px]">模型</TableHead>
+                <TableHead class="min-w-[160px]">成本</TableHead>
+                <TableHead class="text-right">调用次数</TableHead>
+                <TableHead class="text-right">tokens</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow v-for="row in byModel" :key="row.modelId">
+                <TableCell>{{ modelName(row.modelId) }}</TableCell>
+                <TableCell>
+                  <div class="cost-cell">
+                    <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
+                    <Progress :model-value="percent(row.totalCost, modelMaxCost)" class="h-1.5" />
+                  </div>
+                </TableCell>
+                <TableCell class="text-right">{{ formatNumber(row.callCount) }}</TableCell>
+                <TableCell class="text-right">{{ formatNumber(row.totalTokens) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
+        </div>
+      </div>
     </div>
 
-    <HifyTable ref="tableRef" :columns="columns" :api="fetchCallLogPage">
-      <template #createTime="{ row }">
-        <span class="mono">{{ row.createTime }}</span>
-      </template>
-      <template #app="{ row }">{{ appName(row.appId) }}</template>
-      <template #model="{ row }">{{ detailModelName(row) }}</template>
-      <template #status="{ row }">
-        <el-tooltip
-          v-if="row.status === 'FAILED' && row.errorMsg"
-          :content="row.errorMsg"
-          placement="top"
-          effect="dark"
-        >
-          <el-tag size="small" type="danger">失败</el-tag>
-        </el-tooltip>
-        <el-tag v-else size="small" :type="CALL_STATUS_TAG[row.status as CostCallStatus]">
-          {{ CALL_STATUS_LABEL[row.status as CostCallStatus] || row.status }}
-        </el-tag>
-      </template>
-      <template #latency="{ row }">
-        <span class="text-secondary">{{ row.latencyMs == null ? '—' : `${row.latencyMs} ms` }}</span>
-      </template>
-      <template #tokens="{ row }">
-        <span class="mono">{{ formatNumber(row.totalTokens) }}</span>
-        <span class="text-secondary">
-          （{{ formatNumber(row.promptTokens) }} / {{ formatNumber(row.completionTokens) }}）
+    <!-- 明细：单表查 llm_call_log，必带时间范围（由 fetchCallLogPage 注入） -->
+    <div class="panel detail-panel">
+      <div class="toolbar-bar">
+        <span class="panel-heading-inline">逐次调用明细</span>
+        <Select v-model="statusFilter">
+          <SelectTrigger class="toolbar-status">
+            <SelectValue placeholder="全部状态" />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectItem value="ALL">全部状态</SelectItem>
+            <SelectItem
+              v-for="(label, value) in CALL_STATUS_LABEL"
+              :key="value"
+              :value="value"
+            >
+              {{ label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <span class="toolbar-hint">
+          明细不记 user_id / 会话 / 节点，只能看到「哪个应用调了哪个模型」
         </span>
-      </template>
-      <template #cost="{ row }">
-        <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
-      </template>
-      <template #traceId="{ row }">
-        <el-tooltip v-if="row.traceId" :content="row.traceId" placement="top" effect="dark">
-          <span class="mono">{{ shortId(row.traceId) }}</span>
-        </el-tooltip>
-        <span v-else class="text-secondary">—</span>
-      </template>
-    </HifyTable>
+      </div>
+
+      <HifyTable ref="tableRef" :columns="columns" :api="fetchCallLogPage">
+        <template #createTime="{ row }">
+          <span class="mono">{{ row.createTime }}</span>
+        </template>
+        <template #app="{ row }">{{ appName(row.appId) }}</template>
+        <template #model="{ row }">{{ detailModelName(row) }}</template>
+        <template #status="{ row }">
+          <Tooltip v-if="row.status === 'FAILED' && row.errorMsg">
+            <TooltipTrigger as-child>
+              <span class="status failed">
+                <span class="dot"></span>
+                失败
+              </span>
+            </TooltipTrigger>
+            <TooltipContent class="max-w-[360px]">{{ row.errorMsg }}</TooltipContent>
+          </Tooltip>
+          <span v-else class="status" :class="{ failed: row.status === 'FAILED' }">
+            <span class="dot"></span>
+            {{ CALL_STATUS_LABEL[row.status as CostCallStatus] || row.status }}
+          </span>
+        </template>
+        <template #latency="{ row }">
+          <span class="text-secondary">{{ row.latencyMs == null ? '—' : `${row.latencyMs} ms` }}</span>
+        </template>
+        <template #tokens="{ row }">
+          <span class="mono">{{ formatNumber(row.totalTokens) }}</span>
+          <span class="text-secondary">
+            （{{ formatNumber(row.promptTokens) }} / {{ formatNumber(row.completionTokens) }}）
+          </span>
+        </template>
+        <template #cost="{ row }">
+          <span class="cost-value">{{ formatCost(row.totalCost) }}</span>
+        </template>
+        <template #traceId="{ row }">
+          <Tooltip v-if="row.traceId">
+            <TooltipTrigger as-child>
+              <span class="mono">{{ shortId(row.traceId) }}</span>
+            </TooltipTrigger>
+            <TooltipContent>{{ row.traceId }}</TooltipContent>
+          </Tooltip>
+          <span v-else class="text-secondary">—</span>
+        </template>
+      </HifyTable>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { Loader2 } from '@lucide/vue'
 import PageHeader from '@/components/PageHeader.vue'
 import HifyTable from '@/components/HifyTable.vue'
+import HifyEmpty from '@/components/HifyEmpty.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Progress } from '@/components/ui/progress'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { formatCost, formatNumber } from '@/utils/format'
 import { getAppPage, type App } from '@/api/system/app'
 import {
   CALL_STATUS_LABEL,
-  CALL_STATUS_TAG,
   UNSET_ID,
   getCostCallLogPage,
   getCostDashboard,
@@ -302,20 +317,23 @@ function formatDate(date: Date): string {
 
 const initialRange = defaultRange()
 
-/** 控件上的区间；daterange 清空后会是 null，所以类型带上 null */
-const dateRange = ref<[string, string] | null>([...initialRange])
+/** 控件上的区间 */
+const startDate = ref(initialRange[0])
+const endDate = ref(initialRange[1])
 /** 已提交给后端的区间。点「查询」才同步，避免选日期过程中反复请求 */
 const appliedRange = ref<[string, string]>([...initialRange])
 
-const appFilter = ref('')
-const modelFilter = ref('')
-const statusFilter = ref<CostCallStatus | ''>('')
+const appFilter = ref('ALL')
+const modelFilter = ref('ALL')
+const statusFilter = ref<CostCallStatus | 'ALL'>('ALL')
 
 function handleSearch() {
-  // 清空日期后 v-model 为 null，兜底回默认区间（接口强制要求时间范围）
-  const range = dateRange.value ?? defaultRange()
-  dateRange.value = range
-  appliedRange.value = range
+  // 日期被清空时兜底回默认区间（接口强制要求时间范围）
+  const [start, end] =
+    startDate.value && endDate.value ? [startDate.value, endDate.value] : defaultRange()
+  startDate.value = start
+  endDate.value = end
+  appliedRange.value = [start, end]
   loadDashboard()
   tableRef.value?.search()
 }
@@ -325,6 +343,9 @@ function reloadAll() {
   loadDashboard()
   tableRef.value?.refresh()
 }
+
+// 状态只在明细里有意义，切换时只重查明细，不重算看板
+watch(statusFilter, () => tableRef.value?.search())
 
 // ---------------- 看板 ----------------
 
@@ -344,7 +365,7 @@ function maxCost(rows: { totalCost: number }[]): number {
   return rows.reduce((max, row) => Math.max(max, Number(row.totalCost) || 0), 0)
 }
 
-/** 成本占本表最大值的百分比，给进度条用（el-progress 只吃 0-100） */
+/** 成本占本表最大值的百分比，给进度条用（0-100） */
 function percent(value: number, max: number): number {
   const amount = Number(value) || 0
   if (!Number.isFinite(amount) || !Number.isFinite(max) || max <= 0 || amount <= 0) return 0
@@ -354,12 +375,12 @@ function percent(value: number, max: number): number {
 async function loadDashboard() {
   dashboardLoading.value = true
   try {
-    const [startDate, endDate] = appliedRange.value
+    const [start, end] = appliedRange.value
     dashboard.value = await getCostDashboard({
-      startDate,
-      endDate,
-      appId: appFilter.value || undefined,
-      modelId: modelFilter.value || undefined,
+      startDate: start,
+      endDate: end,
+      appId: appFilter.value === 'ALL' ? undefined : appFilter.value,
+      modelId: modelFilter.value === 'ALL' ? undefined : modelFilter.value,
     })
   } catch {
     // 失败提示已由 request 拦截器统一处理，这里只清空避免显示上一次的旧数
@@ -389,14 +410,14 @@ const columns = [
  * 所以默认区间与筛选条件必须在这里注入，否则首屏必然报错。</p>
  */
 function fetchCallLogPage(params: PageQuery): Promise<PageResult<CostCallLog>> {
-  const [startDate, endDate] = appliedRange.value
+  const [start, end] = appliedRange.value
   const query: CostCallLogQuery = {
     ...params,
-    startDate,
-    endDate,
-    appId: appFilter.value || undefined,
-    modelId: modelFilter.value || undefined,
-    status: statusFilter.value || undefined,
+    startDate: start,
+    endDate: end,
+    appId: appFilter.value === 'ALL' ? undefined : appFilter.value,
+    modelId: modelFilter.value === 'ALL' ? undefined : modelFilter.value,
+    status: statusFilter.value === 'ALL' ? undefined : statusFilter.value,
   }
   return getCostCallLogPage(query)
 }
@@ -469,19 +490,141 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.toolbar {
+.page {
   display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--spacing-gap);
+  flex-direction: column;
+  gap: var(--spacing-gap);
 }
 
-.toolbar-range {
-  width: 260px;
+/* ---------- 筛选 ---------- */
+.filter-card {
+  padding: 14px var(--spacing-card);
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.range-input {
+  width: 148px;
+}
+
+.range-sep {
+  color: var(--color-text-3);
+  font-size: 13px;
 }
 
 .toolbar-select {
   width: 160px;
+}
+
+.filter-note {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+
+/* ---------- KPI：四张独立小卡 ---------- */
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--spacing-gap);
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px var(--spacing-card);
+  border: 1px solid var(--card-border);
+  border-radius: var(--card-radius);
+  background-color: var(--card-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.stat-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-3);
+}
+
+.stat-value {
+  font-family: var(--font-mono);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-1);
+}
+
+.stat-sub {
+  font-size: 12px;
+  color: var(--color-text-4);
+}
+
+/* ---------- 面板内表格 ---------- */
+.table-wrap {
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.panel :deep([data-slot='table-head']) {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 36px;
+  padding: 8px 12px;
+  background-color: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-3);
+}
+
+.panel :deep([data-slot='table-cell']) {
+  height: 44px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+
+.panel :deep(tbody [data-slot='table-row']) {
+  border-color: var(--color-neutral-100);
+}
+
+.panel :deep(tbody [data-slot='table-row']:hover) {
+  background-color: var(--table-row-hover-bg);
+}
+
+/* 趋势表的日期列按等宽数字对齐 */
+.panel :deep(tbody td:first-child) {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.rank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: var(--spacing-gap);
+}
+
+/* ---------- 明细 ---------- */
+.detail-panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.panel-heading-inline {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-1);
+  margin-right: auto;
 }
 
 .toolbar-status {
@@ -489,94 +632,56 @@ onMounted(async () => {
 }
 
 .toolbar-hint {
-  margin-left: auto;
   font-size: 12px;
   line-height: 1.5;
   text-align: right;
-  color: var(--el-text-color-secondary);
-}
-
-.card + .card,
-.card + .rank-grid,
-.rank-grid + .card {
-  margin-top: var(--spacing-gap);
-}
-
-.stat-card {
-  min-height: 96px;
-}
-
-.stat-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: var(--spacing-gap);
-}
-
-.stat-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-right: var(--space-3);
-  border-right: 1px solid var(--card-border);
-}
-
-.stat-item:last-child {
-  border-right: none;
-}
-
-.stat-label {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.stat-value {
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--color-text-1);
-}
-
-.stat-value-cost {
-  color: var(--el-color-primary);
-}
-
-.stat-sub {
-  font-size: 12px;
-  color: var(--el-text-color-secondary);
-}
-
-.card-title {
-  margin: 0 0 var(--spacing-gap);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--color-text-1);
-}
-
-.rank-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
-  gap: var(--spacing-gap);
+  color: var(--color-text-3);
 }
 
 .cost-cell {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
 }
 
 .cost-value {
   font-family: var(--font-mono);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-1);
 }
 
 .text-secondary {
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
   font-size: 12px;
 }
 
 .mono {
   font-family: var(--font-mono);
   font-size: 12px;
+  color: var(--color-text-2);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+
+.status .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.failed {
+  color: var(--color-text-3);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
 }
 </style>

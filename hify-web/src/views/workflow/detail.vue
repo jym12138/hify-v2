@@ -1,49 +1,74 @@
 <template>
-  <PageHeader :title="detail?.name || '工作流编排'" :description="pageDescription">
+  <PageHeader :title="detail?.name || '工作流编排'" :description="pageDescription" hide-back>
     <template #actions>
-      <el-button @click="goBack">返回列表</el-button>
-      <el-button @click="goHistory">运行历史</el-button>
-      <el-button :loading="running" @click="openRunDialog">运行</el-button>
-      <el-button :loading="saving" type="primary" @click="handleSave">保存</el-button>
-      <el-button v-if="isPublished" @click="handleStatus('DRAFT')">转为草稿</el-button>
-      <el-button v-else type="success" @click="handleStatus('PUBLISHED')">发布</el-button>
+      <Button variant="outline" @click="goBack">返回列表</Button>
+      <Button variant="outline" @click="goHistory">运行历史</Button>
+      <Button variant="outline" :disabled="running" @click="openRunDialog">
+        <Loader2 v-if="running" class="size-4 animate-spin" />
+        运行
+      </Button>
+      <Button :disabled="saving" @click="handleSave">
+        <Loader2 v-if="saving" class="size-4 animate-spin" />
+        保存
+      </Button>
+      <Button v-if="isPublished" variant="outline" @click="handleStatus('DRAFT')">
+        转为草稿
+      </Button>
+      <Button v-else @click="handleStatus('PUBLISHED')">发布</Button>
     </template>
   </PageHeader>
 
   <div class="card wf-card">
     <div class="wf-toolbar">
-      <el-input
+      <Input
         v-model="name"
         class="wf-name"
         maxlength="128"
         placeholder="工作流名称"
         @change="validateName"
       />
-      <el-tag size="small" :type="statusTag">{{ statusLabel }}</el-tag>
+      <span class="status" :class="{ off: !isPublished }">
+        <span class="dot"></span>
+        {{ statusLabel }}
+      </span>
       <span class="wf-meta">v{{ detail?.version ?? 1 }}</span>
       <span class="wf-meta">节点 {{ nodeCount }} · 连线 {{ edgeCount }}</span>
 
       <!-- 运行状态：跑起来后常驻，画布节点按事件实时染色 -->
       <template v-if="runInstanceId">
-        <el-tag v-if="runStatus" size="small" :type="INSTANCE_STATUS_TAG[runStatus]">
+        <span v-if="runStatus" class="status" :class="statusClass(runStatus)">
+          <span class="dot"></span>
           {{ INSTANCE_STATUS_LABEL[runStatus] }}
-        </el-tag>
-        <el-tag v-else size="small" type="warning">运行中</el-tag>
-        <el-button link type="primary" @click="showRunResult">查看结果</el-button>
+        </span>
+        <span v-else class="status running">
+          <span class="dot"></span>
+          运行中
+        </span>
+        <Button variant="ghost" size="sm" class="h-auto px-1.5 text-xs" @click="showRunResult">
+          查看结果
+        </Button>
         <span v-if="runError" class="wf-run-error" :title="runError">{{ runError }}</span>
-        <el-button
+        <Button
           v-else-if="!runFinished"
-          link
-          type="danger"
+          variant="ghost"
+          size="sm"
+          class="h-auto px-1.5 text-xs text-destructive"
           :disabled="cancelling"
           @click="handleCancelRun"
         >
           {{ cancelling ? '停止中…' : '停止运行' }}
-        </el-button>
+        </Button>
       </template>
 
       <span class="wf-tip">拖动节点锚点连线；点击节点在右侧编辑配置；选中后按 Delete 删除</span>
-      <el-button link type="primary" @click="handleFitView">居中</el-button>
+      <Button
+        variant="ghost"
+        size="sm"
+        class="h-auto px-1.5 text-xs text-muted-foreground"
+        @click="handleFitView"
+      >
+        居中
+      </Button>
     </div>
 
     <div class="wf-body">
@@ -84,39 +109,56 @@
   </div>
 
   <!-- 运行结果：本次输入/输出 + 各节点执行记录。跑完自动打开，之后可从工具栏「查看结果」重开 -->
-  <el-drawer v-model="runDrawerVisible" title="运行结果" size="760px">
-    <RunDetailPanel ref="runPanelRef" :instance-id="runInstanceId" />
-  </el-drawer>
+  <Sheet v-model:open="runDrawerVisible">
+    <SheetContent
+      side="right"
+      class="flex flex-col gap-0 p-0 data-[side=right]:w-[min(760px,100vw)] data-[side=right]:sm:max-w-[760px]"
+    >
+      <SheetHeader class="shrink-0 border-b px-6 py-4">
+        <SheetTitle>运行结果</SheetTitle>
+        <SheetDescription class="sr-only">运行结果</SheetDescription>
+      </SheetHeader>
+      <div class="run-panel-body">
+        <RunDetailPanel ref="runPanelRef" :instance-id="runInstanceId" />
+      </div>
+    </SheetContent>
+  </Sheet>
 
   <!-- 运行入参：自由 JSON，会被 start 节点原样输出，下游用 {{inputs.xxx}} 取 -->
-  <el-dialog v-model="runDialogVisible" title="运行工作流" width="560px">
-    <el-form label-position="top">
-      <el-form-item label="运行入参（JSON）">
-        <el-input
+  <Dialog v-model:open="runDialogVisible">
+    <DialogContent class="max-w-[calc(100vw-2rem)] sm:max-w-[560px]">
+      <DialogHeader>
+        <DialogTitle>运行工作流</DialogTitle>
+        <DialogDescription class="sr-only">运行工作流</DialogDescription>
+      </DialogHeader>
+
+      <div class="run-field">
+        <label class="run-field-label">运行入参（JSON）</label>
+        <Textarea
           v-model="runInputsText"
-          :rows="8"
-          type="textarea"
+          class="min-h-[180px] font-mono text-xs"
           spellcheck="false"
           placeholder='{"question": "你的问题"}'
         />
-      </el-form-item>
-    </el-form>
-    <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
-    <div v-pre class="run-hint">
-      入参会被 start 节点原样输出，下游节点用 <code>{{inputs.question}}</code> 取用。
-      留空等同于 <code>{}</code>。
-    </div>
-    <div v-if="isDirty" class="run-warn">
-      画布有未保存的改动，直接运行跑的是<b>已保存的版本</b>。
-    </div>
-    <template #footer>
-      <el-button @click="runDialogVisible = false">取消</el-button>
-      <el-button v-if="isDirty" @click="startRun(false)">运行已保存版本</el-button>
-      <el-button type="primary" @click="startRun(isDirty)">
-        {{ isDirty ? '保存并运行' : '开始运行' }}
-      </el-button>
-    </template>
-  </el-dialog>
+      </div>
+      <!-- v-pre：{{ }} 是给后端的变量语法，别让 Vue 当成插值去求值 -->
+      <div v-pre class="run-hint">
+        入参会被 start 节点原样输出，下游节点用 <code>{{inputs.question}}</code> 取用。
+        留空等同于 <code>{}</code>。
+      </div>
+      <div v-if="isDirty" class="run-warn">
+        画布有未保存的改动，直接运行跑的是<b>已保存的版本</b>。
+      </div>
+
+      <DialogFooter class="shrink-0">
+        <Button variant="outline" @click="runDialogVisible = false">取消</Button>
+        <Button v-if="isDirty" variant="outline" @click="startRun(false)">运行已保存版本</Button>
+        <Button @click="startRun(isDirty)">
+          {{ isDirty ? '保存并运行' : '开始运行' }}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -124,7 +166,26 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 
 import { useRoute, useRouter } from 'vue-router'
 import LogicFlow, { RectNode, RectNodeModel } from '@logicflow/core'
 import '@logicflow/core/lib/style/index.css'
+import { Loader2 } from '@lucide/vue'
 import PageHeader from '@/components/PageHeader.vue'
+import { Button } from '@/components/ui/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet'
+import { Textarea } from '@/components/ui/textarea'
 import NodeConfigPanel from './components/NodeConfigPanel.vue'
 import RunDetailPanel from './components/RunDetailPanel.vue'
 import { useConfirm } from '@/composables/useConfirm'
@@ -135,9 +196,7 @@ import { getKnowledgeBasePage, type KnowledgeBase } from '@/api/knowledge'
 import { getMcpServerOptions, type McpServerOption } from '@/api/mcp'
 import {
   DEFINITION_STATUS_LABEL,
-  DEFINITION_STATUS_TAG,
   INSTANCE_STATUS_LABEL,
-  INSTANCE_STATUS_TAG,
   cancelWorkflowInstance,
   getWorkflowDefinitionDetail,
   runWorkflow,
@@ -186,9 +245,17 @@ const isPublished = computed(() => detail.value?.status === 'PUBLISHED')
 const statusLabel = computed(() =>
   detail.value ? DEFINITION_STATUS_LABEL[detail.value.status] : '草稿',
 )
-const statusTag = computed(() =>
-  detail.value ? DEFINITION_STATUS_TAG[detail.value.status] : 'info',
-)
+
+/** 状态点配色：跑动琥珀、成功薄荷、失败玫红、取消灰 */
+function statusClass(status: WorkflowInstanceStatus): string {
+  const map: Record<WorkflowInstanceStatus, string> = {
+    RUNNING: 'running',
+    SUCCESS: '',
+    FAILED: 'failed',
+    CANCELLED: 'off',
+  }
+  return map[status] ?? ''
+}
 const pageDescription = computed(() =>
   detail.value
     ? `归属应用 id ${detail.value.appId} · 画布修订号 v${detail.value.version}`
@@ -230,11 +297,11 @@ class WorkflowNodeModel extends RectNodeModel {
 
 /** 运行态配色：跑起来后覆盖类型色，一眼看出哪些节点过了、哪些被跳过 */
 const RUN_STATUS_STYLE: Record<string, { stroke: string; fill: string }> = {
-  RUNNING: { stroke: '#e6a23c', fill: '#fdf6ec' },
-  SUCCESS: { stroke: '#67c23a', fill: '#f0f9eb' },
-  FAILED: { stroke: '#f56c6c', fill: '#fef0f0' },
-  SKIPPED: { stroke: '#c0c4cc', fill: '#f4f4f5' },
-  CANCELLED: { stroke: '#c0c4cc', fill: '#f4f4f5' },
+  RUNNING: { stroke: '#d97706', fill: '#fdf3e3' },
+  SUCCESS: { stroke: '#0fa085', fill: '#effcf8' },
+  FAILED: { stroke: '#e11d48', fill: '#ffe4e6' },
+  SKIPPED: { stroke: '#a8a49c', fill: '#f7f6f3' },
+  CANCELLED: { stroke: '#a8a49c', fill: '#f7f6f3' },
 }
 
 /**
@@ -249,7 +316,7 @@ function createNodeModelClass(color: string) {
       const base = { ...super.getNodeStyle() }
       const run = RUN_STATUS_STYLE[String(this.properties.runStatus ?? '')]
       return run
-        ? { ...base, stroke: run.stroke, strokeWidth: 3, fill: run.fill }
+        ? { ...base, stroke: run.stroke, strokeWidth: 2, fill: run.fill }
         : { ...base, stroke: color, strokeWidth: 2, fill: '#ffffff' }
     }
   }
@@ -890,9 +957,10 @@ onBeforeUnmount(() => {
 .wf-toolbar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-3);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--el-border-color-lighter);
+  padding: var(--space-2-5) var(--spacing-card);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .wf-name {
@@ -901,13 +969,52 @@ onBeforeUnmount(() => {
 
 .wf-meta {
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--color-neutral-700);
+}
+
+.status .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--color-success);
+}
+
+.status.running {
+  color: var(--color-text-2);
+}
+
+.status.running .dot {
+  background: var(--color-warning);
+}
+
+.status.failed {
+  color: var(--color-text-3);
+}
+
+.status.failed .dot {
+  background: var(--color-danger);
+}
+
+.status.off {
+  color: var(--color-text-3);
+}
+
+.status.off .dot {
+  background: var(--color-neutral-400);
 }
 
 .wf-tip {
   margin-left: auto;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .wf-body {
@@ -925,14 +1032,14 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: var(--space-2);
   overflow-y: auto;
-  border: 1px solid var(--el-border-color-lighter);
+  border: 1px solid var(--color-border);
   border-radius: 6px;
 }
 
 .palette-title {
   padding: 0 4px 4px;
   font-size: 12px;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .palette-item {
@@ -941,18 +1048,18 @@ onBeforeUnmount(() => {
   gap: 6px;
   padding: 7px 8px;
   font-size: 13px;
-  color: var(--el-text-color-primary);
+  color: var(--color-text-1);
   text-align: left;
   cursor: pointer;
-  background: var(--el-fill-color-blank);
-  border: 1px solid var(--el-border-color-lighter);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   transition: border-color 0.15s, background-color 0.15s;
 }
 
 .palette-item:hover {
-  background: var(--el-fill-color-light);
-  border-color: var(--el-color-primary-light-5);
+  background: var(--color-bg-secondary);
+  border-color: var(--color-primary-border);
 }
 
 .palette-dot {
@@ -972,9 +1079,11 @@ onBeforeUnmount(() => {
   position: relative;
   flex: 1 1 auto;
   min-width: 0;
+  margin: var(--space-3) var(--space-3) var(--space-3) var(--space-3);
   overflow: hidden;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
 }
 
 .wf-canvas {
@@ -987,7 +1096,7 @@ onBeforeUnmount(() => {
   top: 50%;
   left: 50%;
   font-size: 13px;
-  color: var(--el-text-color-placeholder);
+  color: var(--color-text-4);
   pointer-events: none;
   transform: translate(-50%, -50%);
 }
@@ -995,36 +1104,56 @@ onBeforeUnmount(() => {
 .wf-config {
   flex: 0 0 300px;
   overflow-y: auto;
-  border: 1px solid var(--el-border-color-lighter);
-  border-radius: 6px;
+  margin: var(--space-3) var(--space-3) var(--space-3) 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background-color: var(--color-surface);
 }
 
 .wf-run-error {
   max-width: 320px;
   overflow: hidden;
   font-size: 12px;
-  color: var(--el-color-danger);
+  color: var(--color-danger);
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.run-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4) 24px 24px;
+}
+
+.run-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.run-field-label {
+  font-size: 13px;
+  color: var(--color-text-2);
 }
 
 .run-hint,
 .run-warn {
   font-size: 12px;
   line-height: 1.7;
-  color: var(--el-text-color-secondary);
+  color: var(--color-text-3);
 }
 
 .run-warn {
   margin-top: var(--space-2);
-  color: var(--el-color-warning);
+  color: var(--color-warning);
 }
 
 .run-hint code,
 .run-warn code {
   padding: 1px 4px;
   font-size: 12px;
-  background: var(--el-fill-color-light);
+  background: var(--color-bg-secondary);
   border-radius: 3px;
 }
 </style>
